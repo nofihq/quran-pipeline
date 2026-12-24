@@ -42,6 +42,7 @@ WORK_BUDGET_S = 40 * 60        # one tick sorts downloads for at most this long
 
 FREE_DISK = 5 * 1024 ** 3      # nothing is downloaded with less room than this on the disk
 STOP_AFTER_FAILURES = 6        # posts in a row: the internet or the graphics card is the problem, not the posts
+LIMIT_DAYS = 3                 # a daily upload limit that has not lifted for so long is something else
 GIVE_UP_AFTER = 12             # failed tries since a platform's last post: its page changed, the user must look
 
 
@@ -472,11 +473,27 @@ SCHEDULE_LEAD = 90 * 60            # YouTube's checks alone can take 20 minutes;
 
 
 def _resting(con, platform: str) -> bool:
-    """Three tries in a row to schedule failed, the last one in the past six hours."""
+    """Three tries in a row to schedule failed, the last one in the past six hours, or the site said in
+    that time that it takes no more uploads today."""
+    if time.time() - _tried(con, f"limit-{platform}") < 6 * 3600:
+        return True
     since = con.execute("SELECT MAX(clicked_at) FROM posts WHERE platform=? AND slot_at>clicked_at AND state IN ('scheduled','posted')",
                         (platform,)).fetchone()[0] or 0
     fails = [r[0] for r in con.execute("SELECT at FROM events WHERE step=? AND at>?", (f"schedule-failed-{platform}", since))]
     return len(fails) >= 3 and time.time() - max(fails) < 6 * 3600
+
+
+def _limited_for_days(con, platform: str) -> bool:
+    """The site refused uploads today and on each of the days before, and took none: a day without a
+    try says nothing."""
+    tz = ZoneInfo(db.config()["timezone"])
+    today = datetime.fromtimestamp(time.time(), tz).date()
+    first = today - timedelta(days=LIMIT_DAYS - 1)
+    since = max(datetime(first.year, first.month, first.day, tzinfo=tz).timestamp(), _resumed(con, platform))
+    if con.execute("SELECT 1 FROM posts WHERE platform=? AND (clicked_at>? OR state='claimed' AND slot_at>?)", (platform, since, since)).fetchone():
+        return False
+    refused = con.execute("SELECT at FROM events WHERE step=? AND at>? AND at<=?", (f"limit-{platform}", since, time.time())).fetchall()
+    return len({today} | {datetime.fromtimestamp(r[0], tz).date() for r in refused}) >= LIMIT_DAYS
 
 
 def _schedule_ahead(con, cfg: dict, platform: str) -> dict | None:
@@ -561,7 +578,7 @@ def _post(con, platform: str, render: dict, slot: datetime, dry_run: bool, ahead
                         "ON CONFLICT(render_id,platform) DO UPDATE SET state='pending',slot_at=excluded.slot_at,"
                         "attempts=attempts+1,error=NULL,listed_before=NULL,clicked_at=NULL,remote_url=NULL",
                         (render["render_id"], platform, slot.timestamp()))
-    started = time.time()
+    started, limited = time.time(), False
 
     def right_time() -> None:
         if not ahead and time.time() - started > 3600:           # the computer slept: that slot is long gone
@@ -594,6 +611,8 @@ def _post(con, platform: str, render: dict, slot: datetime, dry_run: bool, ahead
             posting.pause(con, platform, str(e))
     except posting.NeedsUser as e:
         state, error, res = "needs_user", str(e), {}
+    except posting.Limit as e:                 # nothing for the user to do, unless it has not lifted for days
+        limited, state, error, res = True, "needs_user" if not ahead and _limited_for_days(con, platform) else "failed", str(e), {}
     except Exception as e:  # noqa: BLE001
         # Before the final click nothing was posted: try again. After it, only the user can tell.
         since = max(con.execute("SELECT MAX(posted_at) FROM posts WHERE platform=?", (platform,)).fetchone()[0] or 0, _resumed(con, platform))
@@ -611,7 +630,7 @@ def _post(con, platform: str, render: dict, slot: datetime, dry_run: bool, ahead
         con.execute("UPDATE posts SET state=?, posted_at=?, error=? WHERE render_id=? AND platform=?",
                     (state, now if state == "posted" else None, error, render["render_id"], platform))
         _settle(con, render["render_id"], now)
-        db.log(con, (f"schedule-failed-{platform}" if ahead else "publish-failed") if state == "failed" else "publish",
+        db.log(con, f"limit-{platform}" if limited else (f"schedule-failed-{platform}" if ahead else "publish-failed") if state == "failed" else "publish",
                f"{platform} {render['render_id']}: {state} {f'for {slot:%d %b %H:%M}' if ahead else ''} {error or ''}",
                "info" if state in ("posted", "scheduled") else "warn")
     if state == "needs_user" and not posting.sent:       # after the click the next ticks look at the list themselves

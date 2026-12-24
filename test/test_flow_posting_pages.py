@@ -160,6 +160,16 @@ class FinalClick(unittest.TestCase):
             self.assertEqual(self.run_case("youtube", PUBLISH, checks=checks), ("posted", 1, 0))
         self.assertEqual(self.run_case("youtube", PUBLISH, checks=claim, skip_claimed=True), ("claimed", 0, 0))
 
+    def test_the_daily_upload_limit_is_told_from_other_shades(self):
+        shade = "<div id=s style='position:fixed;inset:0;z-index:9'>%s</div>"
+        late = "<style>#s{display:none}#title-textarea:focus-within~#s{display:block}</style>"       # only after the first click
+        for text, extra, want in (("Daily upload limit reached", "", "Limit"), ("Loading", "", "TimeoutError"),
+                                  ("Daily upload limit reached", late, "Limit")):
+            page = YOUTUBE.replace("<div id=description-textarea>", extra + shade % text + "<div id=description-textarea>")
+            with self.subTest(text, late=bool(extra)), mock.patch.dict(globals(), YOUTUBE=page):
+                self.assertEqual(self.run_case("youtube", PUBLISH), (want, 0, 0))
+                self.assertFalse(self.sent)
+
     def test_an_unreadable_list_stops_before_the_click(self):
         with mock.patch.object(posting, "listed", return_value=None):
             self.assertEqual(self.run_case("tiktok", PUBLISH), ("RuntimeError", 0, 0))

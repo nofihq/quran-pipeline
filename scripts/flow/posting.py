@@ -40,6 +40,10 @@ class Challenge(NeedsUser):
     """The platform wants the user to sign in or prove it: nothing signed in runs there until then."""
 
 
+class Limit(RuntimeError):
+    """The site takes no more uploads today. That lifts by itself."""
+
+
 def pause(con, platform: str, reason: str) -> None:
     with db.tx(con):
         con.execute("INSERT INTO paused(platform,reason,at) VALUES(?,?,?) ON CONFLICT(platform) DO NOTHING", (platform, reason, time.time()))

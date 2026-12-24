@@ -281,7 +281,9 @@ recording success. A local draft does not prove a remote copy exists.
   day). The day and time are read back from the page before the click, and the site's own list of scheduled posts
   must then show the video. A quarter of an hour after its time the flow looks whether it is public
   (`_check_due`); one that is not after six hours is left out, and when the last three were all missing the platform is paused. After three
-  failed tries scheduling rests for six hours and the slots are posted at their time.
+  failed tries scheduling rests for six hours and the slots are posted at their time. YouTube takes only so many
+  uploads a day (seven or so on a new channel); when it says so, scheduling rests at once, and you are told only
+  if it refused on each of the last three days and took nothing.
 - **What counts as posted.** Only the account's own list of published videos: TikTok Studio's posts, the
   Instagram profile's post count, or the YouTube Studio row of that video saying Public. It is read before
   the upload and again after the final click; messages on the page only say when to look.

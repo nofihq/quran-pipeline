@@ -86,6 +86,10 @@ def session(headless: bool = False, wait: float = 600.0, visible: bool = False):
                 viewport={"width": 1366, "height": 900}, locale="en-US")
             try:
                 yield ctx
+            except Exception:                  # what stood in the way is seen only now
+                if ctx.pages:
+                    shot(ctx.pages[-1], "failed")
+                raise
             finally:
                 ctx.close()
     finally:
@@ -114,10 +118,10 @@ def signed_in(platform: str | None = None) -> dict:
 
 
 def shot(page, label: str) -> Path:
-    SHOTS.mkdir(parents=True, exist_ok=True)
     path = SHOTS / f"{time.strftime('%Y%m%d-%H%M%S')}-{label}.png"
     try:
-        page.screenshot(path=str(path), full_page=False)
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(path), full_page=False, timeout=10000)
     except Exception:  # noqa: BLE001 - a screenshot is evidence only
         pass
     return path

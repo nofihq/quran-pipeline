@@ -202,6 +202,36 @@ class Posting(unittest.TestCase):
         self.assertEqual(self.ahead((19, 13), RuntimeError("x")), [])                       # three in a row: a rest
         self.assertEqual(self.states()["v1", "tiktok"], "failed")
 
+    def test_a_daily_upload_limit_rests_at_once_and_is_no_problem_for_days(self):
+        import posting
+        for n in range(3):
+            self.ready(f"v{n}", n)
+        limit = posting.Limit("YouTube's daily upload limit is reached")
+        self.con.execute("INSERT INTO posts(render_id,platform,state,slot_at,posted_at) VALUES('v0','tiktok','posted',?,1)",
+                         (datetime(2026, 12, 18, 18, 30, tzinfo=run.ZoneInfo(self.cfg["timezone"])).timestamp(),))
+        self.assertEqual([len(self.ahead((19, hour), limit)) for hour in (9, 10, 11)], [1, 0, 0])      # the days ahead can wait
+        self.assertEqual(["at" in c.kwargs for c in self.ahead((19, 12), limit)], [False])            # a slot that is due cannot
+        for _ in range(run.GIVE_UP_AFTER + 1):
+            self.ahead((19, 12), limit)
+        self.assertNotIn("needs_user", self.states().values())
+        self.con.execute("UPDATE posts SET slot_at=slot_at+7*86400, posted_at=NULL WHERE render_id='v0'")
+        self.ahead((26, 12), limit)                                                         # off for a week, then a new limit
+        self.assertNotIn("needs_user", self.states().values())
+        for day in (27, 28):
+            self.ahead((day, 12), limit)
+        self.assertIn("needs_user", self.states().values())
+        self.assertEqual(self.con.execute("SELECT step FROM events ORDER BY at DESC").fetchone()[0], "limit-tiktok")     # still resting
+
+    def test_a_limit_with_uploads_in_between_is_never_a_problem(self):
+        import posting
+        self.ready("a")
+        at = lambda day: datetime(2026, 12, day, 12, 45, tzinfo=run.ZoneInfo(self.cfg["timezone"])).timestamp()  # noqa: E731
+        for day in (17, 18):
+            self.con.execute("INSERT INTO events VALUES(?,'limit-tiktok','warn','x')", (at(day),))
+        self.con.execute("INSERT INTO posts(render_id,platform,state,slot_at,clicked_at) VALUES('b','tiktok','unsure',?,?)", (at(17), at(17) + 60))
+        self.ahead((19, 12), posting.Limit("limit"))
+        self.assertEqual(self.states()["a", "tiktok"], "failed")
+
     def test_a_schedule_cut_off_after_the_click_is_settled_by_the_sites_list(self):
         for state, want in (("scheduled", "scheduled"), ("", "needs_user")):
             self.con.execute("DELETE FROM posts")

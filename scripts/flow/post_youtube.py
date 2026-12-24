@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import re
 import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
 import browser
-from posting import NeedsUser, confirm, guard, own_account, sending
+from posting import Limit, NeedsUser, confirm, guard, own_account, sending
 
 UPLOAD = "https://www.youtube.com/upload"
 DIALOG = "ytcp-uploads-dialog"
@@ -35,6 +36,17 @@ def verdict(text: str) -> str | None:
         and not re.search(r"\bcheck|fail|n.t\b|\bnot?\b|unable|unavailable|error|without", rest, re.I) else "unknown"
 
 
+@contextmanager
+def _limit_told(page):
+    """With its daily limit reached YouTube puts a shade over the window, and every step fails (seen 24 December 2026)."""
+    try:
+        yield
+    except Exception:
+        if page.locator(DIALOG).get_by_text(re.compile("upload limit reached", re.I)).first.is_visible():
+            raise Limit("YouTube's daily upload limit is reached") from None
+        raise
+
+
 def post(video: Path, caption: str, dry_run: bool = True, cover: Path | None = None, made_for_kids: bool = False,
          skip_claimed: bool = False, at: datetime | None = None) -> dict:
     title, _, rest = caption.partition("\n")
@@ -45,24 +57,25 @@ def post(video: Path, caption: str, dry_run: bool = True, cover: Path | None = N
         guard(page, "youtube", "open")
         own_account(page, "youtube")
         page.locator(f'{DIALOG} input[type="file"], input[type="file"]').first.set_input_files(str(video), timeout=60000)
-        box = page.locator(f"{DIALOG} #title-textarea #textbox")
-        box.wait_for(timeout=180000)
-        page.wait_for_timeout(3000)                     # YouTube fills in the file name first
-        for field, text in ((box, title[:100]), (page.locator(f"{DIALOG} #description-textarea #textbox"),
-                                                 rest.strip())):
-            field.click()
-            page.keyboard.press("Control+A")
-            page.keyboard.press("Delete")
-            page.keyboard.insert_text(text)
-            page.wait_for_timeout(600)                  # no Escape here: it closes the whole window
-            if field.inner_text().split() != text.split():
-                raise RuntimeError(f"YouTube did not take the {'title' if field is box else 'description'}")
-        picture = page.locator(f'{DIALOG} ytcp-thumbnail-uploader input[type="file"], {DIALOG} #file-loader')
-        if cover and picture.count():                   # Shorts choose their own frame and show no upload box
-            picture.first.set_input_files(str(cover))
-            page.wait_for_timeout(2500)
-        kids = "VIDEO_MADE_FOR_KIDS_MFK" if made_for_kids else "VIDEO_MADE_FOR_KIDS_NOT_MFK"
-        page.locator(f'{DIALOG} tp-yt-paper-radio-button[name="{kids}"]').click(timeout=15000)
+        with _limit_told(page):
+            box = page.locator(f"{DIALOG} #title-textarea #textbox")
+            box.wait_for(timeout=180000)
+            page.wait_for_timeout(3000)                 # YouTube fills in the file name first
+            for field, text in ((box, title[:100]), (page.locator(f"{DIALOG} #description-textarea #textbox"),
+                                                     rest.strip())):
+                field.click()
+                page.keyboard.press("Control+A")
+                page.keyboard.press("Delete")
+                page.keyboard.insert_text(text)
+                page.wait_for_timeout(600)              # no Escape here: it closes the whole window
+                if field.inner_text().split() != text.split():
+                    raise RuntimeError(f"YouTube did not take the {'title' if field is box else 'description'}")
+            picture = page.locator(f'{DIALOG} ytcp-thumbnail-uploader input[type="file"], {DIALOG} #file-loader')
+            if cover and picture.count():               # Shorts choose their own frame and show no upload box
+                picture.first.set_input_files(str(cover))
+                page.wait_for_timeout(2500)
+            kids = "VIDEO_MADE_FOR_KIDS_MFK" if made_for_kids else "VIDEO_MADE_FOR_KIDS_NOT_MFK"
+            page.locator(f'{DIALOG} tp-yt-paper-radio-button[name="{kids}"]').click(timeout=15000)
         url = _link(page)
         browser.shot(page, "youtube-details")
 
