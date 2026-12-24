@@ -363,7 +363,7 @@ def connect(con, service: str, file: str | None = None) -> None:
     try:
         if service == "buffer":
             import buffer_api
-            for c in buffer_api.connect(getpass.getpass("Paste the Buffer API key (it stays invisible), then Enter: ").strip()):
+            for c in buffer_api.connect(getpass.getpass("Paste the Buffer API key (it stays invisible; empty keeps the one you have), then Enter: ").strip()):
                 print(f"connected: {c['service']} {c['name']}")
         else:
             import youtube_api
@@ -407,6 +407,8 @@ def main() -> None:
             try:
                 if what == "following":
                     browser.login(wait=1800)
+                elif what == "videos":
+                    subprocess.run(["xdg-open", str(db.DATA / "tick.log")], check=True)
                 elif what == "buffer":
                     subprocess.run(["xdg-open", __import__("buffer_api").SETTINGS], check=True)
                 else:

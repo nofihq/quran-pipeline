@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS posts (
   render_id TEXT NOT NULL, platform TEXT NOT NULL,
   state TEXT NOT NULL,                  -- pending | scheduled | posted | failed | unsure (posting.py)
   slot_at REAL, attempts INTEGER NOT NULL DEFAULT 0, posted_at REAL,
-  remote_url TEXT, error TEXT,          -- the service's id of the post; its address once it is public
+  remote_url TEXT, error TEXT,          -- its address once it is public
   PRIMARY KEY (render_id, platform));
 CREATE TABLE IF NOT EXISTS review (
   item_id TEXT PRIMARY KEY, path TEXT NOT NULL, reason TEXT NOT NULL,
@@ -151,7 +151,8 @@ ADDED = {
     "backgrounds": {"vibe": "TEXT",      # JSON: CLIP judgement (scenery, mood, embedding)
                     "judged": "INTEGER NOT NULL DEFAULT 0",
                     "width": "INTEGER", "height": "INTEGER"},
-    "posts": {"clicked_at": "REAL"},     # when the request that can publish was sent; NULL: never
+    "posts": {"clicked_at": "REAL",      # when the request that can publish was sent; NULL: never
+              "remote_id": "TEXT"},      # the service's id of the upload while that is open, then of the post
     "accounts": {"uid": "TEXT",          # TikTok's own id: stays when the handle changes or is not reported
                  "missing_at": "REAL",   # first complete following list without this account
                  "short_at": "REAL"},    # first poll whose list stopped before the known posts

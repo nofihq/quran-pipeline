@@ -1,11 +1,15 @@
 """Posting through the services: nothing twice, nothing stuck for good, the user told only when needed."""
+import contextlib
 import json
 import os
 import random
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -58,10 +62,9 @@ class Service:
         p = self.posts.get(post_id)
         return ("gone", "") if not p else ("posted", "https://x/" + post_id) if p["at"] <= self.clock() else ("scheduled", "")
 
-    def find(self, platform, caption, since=None, known=()):
-        if platform.startswith("upload"):                  # YouTube is asked with the upload's address and size
-            return platform.replace("upload", "id") if platform.replace("upload", "id") in self.posts else None
-        return next((i for i, p in self.posts.items() if p["platform"] == platform and p["caption"] == caption and p["made"] >= since - 600 and i not in known), None)
+    def find(self, *asked):
+        upload = asked[1] if asked[0] in PLATFORMS else asked[0]             # YouTube is asked with the upload and its size
+        return upload.replace("upload", "id") if upload.replace("upload", "id") in self.posts else None
 
 
 class Posting(unittest.TestCase):
@@ -228,7 +231,40 @@ class Posting(unittest.TestCase):
         self.ready()
         with mock.patch.object(self.service, "state", return_value=("scheduled", "")):
             self.run_until(5 * 86400)
-        self.assertIn("not public", posting.trouble(self.con)["youtube"])
+            self.assertIn("not public", posting.trouble(self.con)["youtube"])
+            self.run_until(3 * 86400)                      # not asked about for ever
+        self.assertEqual(self.rows()[0]["state"], "unsure")
+
+    def test_two_days_without_a_new_video_are_noticed(self):
+        self.run_until(1.5 * 86400)
+        self.assertEqual(posting.trouble(self.con), {})
+        self.run_until(86400)
+        self.assertEqual(set(posting.trouble(self.con)), {"videos"})
+        posting.looked_at(self.con, "videos")
+        self.assertEqual(posting.trouble(self.con), {})
+
+    def test_refused_videos_take_turns_and_do_not_count_as_stock(self):
+        self.cfg["publish"]["platforms"] = ["tiktok"]
+        self.ready(self.cfg["buffer_ready_posts"])
+        self.service.fail = lambda platform: "refused"
+        self.run_until(20 * 86400)
+        tries = [r["attempts"] for r in self.rows()]
+        self.assertLessEqual(max(tries) - min(tries), 1)
+        self.assertGreater(posting.videos_wanted(self.con, self.cfg), 0)
+
+    def test_an_upload_nobody_can_tell_about_is_never_sent_again(self):
+        self.cfg["publish"]["platforms"] = ["youtube"]
+        self.ready()
+        self.service.fail = lambda platform: "power after"
+        with mock.patch.object(self.service, "find", side_effect=RuntimeError("cannot say")):
+            self.run_until(9 * 86400)
+        self.assertEqual((self.service.calls, self.rows()[0]["state"]), (1, "unsure"))
+
+    def test_an_uploads_address_never_reaches_the_log(self):
+        self.ready()
+        with mock.patch.object(self.service, "publish", side_effect=requests.ConnectionError("url: /upload?upload_id=SECRET")):
+            made = posting.step_publish(self.con)
+        self.assertNotIn("SECRET", json.dumps([made, self.rows(), [tuple(r) for r in self.con.execute("SELECT * FROM events")]]))
 
     def test_damaged_missing_and_unreadable_files_are_passed_over(self):
         self.ready(4)
@@ -346,13 +382,13 @@ class Services(unittest.TestCase):
         p = mock.patch.object(remote, "KEYS", Path(self.tmp.name) / "keys.json")
         p.start()
         self.addCleanup(p.stop)
-        remote.save("buffer", {"key": "k", "org": "o", "accounts": {"tiktok": "Me", "instagram": "me.ig"}})
+        remote.save("buffer", {"key": "k", "org": "o", "accounts": {"tiktok": {"id": "s1", "name": "me"}}})
         remote.save("youtube", {"client_id": "i", "client_secret": "s", "refresh_token": "r", "channel": "UC1"})
         self.sent = []
         self.at = datetime(2026, 12, 28, 15, 0, tzinfo=timezone(timedelta(hours=-5)))
 
     def account(self, **more):
-        return {"id": "c1", "name": "me", "service": "tiktok", "type": "business", "isDisconnected": False, "isLocked": False, "isQueuePaused": False, **more}
+        return {"id": "c1", "name": "me", "service": "tiktok", "serviceId": "s1", "type": "business", "isDisconnected": False, "isLocked": False, "isQueuePaused": False, **more}
 
     def buffer(self, made, account=None, upload=None, at=True):
         def post(url, **k):
@@ -381,7 +417,7 @@ class Services(unittest.TestCase):
         self.assertEqual(self.asked["assets"], [{"video": {"id": "a1", "metadata": {"thumbnailOffset": 4000}}}])
         self.buffer(ok, at=False)
         self.assertEqual((self.asked["mode"], "dueAt" in self.asked), ("shareNow", False))
-        for wrong in ({"name": "someone"}, {"isDisconnected": True}, {"isQueuePaused": True}, {"isLocked": True}):
+        for wrong in ({"serviceId": "s2"}, {"isDisconnected": True}, {"isQueuePaused": True}, {"isLocked": True}):
             self.sent.clear()
             with self.assertRaises(remote.NeedsUser):
                 self.buffer(ok, self.account(**wrong))
@@ -398,12 +434,35 @@ class Services(unittest.TestCase):
             with self.assertRaises(Exception) as e:
                 self.buffer(unclear)
             self.assertNotIsInstance(e.exception, (remote.NotNow, remote.Refused, remote.NeedsUser))      # it may be out
-            self.assertEqual(self.sent, [None])
+            self.assertEqual(self.sent, ["a1"])
         for status, kind in ((403, remote.NeedsUser), (422, remote.Refused), (429, remote.NotNow), (500, remote.NotNow)):
             self.sent.clear()
             with self.assertRaises(kind):
                 self.buffer(None, upload=Answer(status, {}))
             self.assertEqual(self.sent, [])
+
+    def test_a_lost_buffer_post_is_found_by_its_file_whatever_its_words(self):
+        def look(*posts, more=False):
+            nodes = [{"node": {"id": i, "text": text, "assets": [{"id": a}]}} for i, text, a in posts]
+            answers = [Answer(body={"data": {"channels": [self.account()]}}), Answer(body={"data": {"posts": {"edges": nodes, "pageInfo": {"hasNextPage": more}}}})]
+            with mock.patch.object(requests, "post", side_effect=answers):
+                return buffer_api.find("tiktok", "a1", "same words", 1e9, {"known"})
+        self.assertEqual(look(("p1", "edited by hand", "a1")), "p1")
+        self.assertIsNone(look(("known", "same words", "a0")))                 # another video with these words
+        for unclear in ({"posts": [("p2", "same words", "a9")]}, {"posts": [], "more": True}):
+            with self.assertRaises(RuntimeError):
+                look(*unclear["posts"], more=unclear.get("more", False))
+
+    def test_connecting_keeps_the_key_and_refuses_what_is_ambiguous(self):
+        orgs = Answer(body={"data": {"account": {"organizations": [{"id": "o"}]}}})
+        ask = lambda *found: [orgs, Answer(body={"data": {"channels": list(found)}})]  # noqa: E731
+        with mock.patch.object(requests, "post", side_effect=ask(self.account(name="new"))):
+            buffer_api.connect("")
+        self.assertEqual((remote.keys("buffer")["key"], remote.keys("buffer")["accounts"]), ("k", {"tiktok": {"id": "s1", "name": "new"}}))
+        for found in ((self.account(), self.account(serviceId="s2")), ()):
+            with mock.patch.object(requests, "post", side_effect=ask(*found)), self.assertRaises(remote.NeedsUser):
+                buffer_api.connect("k2")
+        self.assertEqual(remote.keys("buffer")["key"], "k")
 
     def test_what_became_of_a_buffer_post(self):
         for post, wanted in (({"status": "sent", "externalLink": "u", "error": None}, "posted"), ({"status": "scheduled"}, "scheduled"),
@@ -446,7 +505,7 @@ class Services(unittest.TestCase):
             self.assertNotIsInstance(e.exception, (remote.NotNow, remote.Refused, remote.NeedsUser))
 
     def test_what_became_of_a_youtube_video(self):
-        for status, wanted in (({"privacyStatus": "public"}, "posted"), ({"privacyStatus": "private"}, "scheduled"),
+        for status, wanted in (({"privacyStatus": "public", "uploadStatus": "processed"}, "posted"), ({"privacyStatus": "public", "uploadStatus": "uploaded"}, "scheduled"), ({"privacyStatus": "private"}, "scheduled"),
                                ({"privacyStatus": "private", "uploadStatus": "rejected", "rejectionReason": "duplicate"}, "failed")):
             with mock.patch.object(youtube_api, "_token", return_value="t"), mock.patch.object(requests, "get", return_value=Answer(body={"items": [{"status": status}]})):
                 self.assertEqual(youtube_api.state("vid")[0], wanted)
@@ -455,8 +514,32 @@ class Services(unittest.TestCase):
         for answer, wanted in ((Answer(200, {"id": "vid"}), "vid"), (Answer(308), None)):
             with mock.patch.object(youtube_api, "_token", return_value="t"), mock.patch.object(requests, "put", return_value=answer):
                 self.assertEqual(youtube_api.find("u", 8), wanted)
-        with mock.patch.object(youtube_api, "_token", return_value="t"), mock.patch.object(requests, "put", return_value=Answer(404)), self.assertRaises(RuntimeError):
-            youtube_api.find("u", 8)
+        with mock.patch.object(youtube_api, "_token", return_value="t"), mock.patch.object(requests, "put", side_effect=[Answer(s) for s in (404, 408, 400, 503)]):
+            for _ in range(4):
+                with self.assertRaises(RuntimeError):
+                    youtube_api.find("u", 8)
+
+    def test_google_sign_in_takes_only_its_own_answer_and_the_same_channel(self):
+        def allow(page):                                   # what the browser does once the user has allowed it
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(page).query))
+            def visit():  # noqa: E306
+                for state in ("forged", q["state"]):
+                    with contextlib.suppress(OSError):
+                        urllib.request.urlopen(f"{q['redirect_uri']}/?code=c-{state == q['state']}&state={state}", timeout=5).close()
+            threading.Thread(target=visit, daemon=True).start()
+        def connect(channel, scope=youtube_api.SCOPES):  # noqa: E306
+            token = Answer(body={"refresh_token": "new", "access_token": "t", "scope": scope})
+            found = Answer(body={"items": [{"id": channel, "snippet": {"title": "T"}}]})
+            with mock.patch("webbrowser.open", side_effect=allow), mock.patch("builtins.print"), mock.patch.object(requests, "get", return_value=found), \
+                    mock.patch.object(requests, "post", return_value=token) as post:
+                youtube_api.connect()
+            return post.call_args.kwargs["data"]["code"]
+        for wrong in (("UC2",), ("UC1", "one scope only")):
+            with self.assertRaises(remote.NeedsUser):
+                connect(*wrong)
+        self.assertEqual(remote.keys("youtube")["refresh_token"], "r")
+        self.assertEqual(connect("UC1"), "c-True")
+        self.assertEqual(remote.keys("youtube")["refresh_token"], "new")
 
     def test_an_ended_google_access_is_the_users_business(self):
         with mock.patch.object(requests, "post", return_value=Answer(400, {"error": "invalid_grant"})), self.assertRaises(remote.NeedsUser):

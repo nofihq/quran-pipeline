@@ -26,6 +26,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import numpy as np
+import requests
 
 import db
 from remote import NeedsUser, NotNow, Refused
@@ -41,6 +42,11 @@ STUCK_AFTER = 2 * 86400        # nothing has worked for so long: the user should
 
 def _api(platform: str):
     return importlib.import_module(f"{SERVICE[platform]}_api")
+
+
+def _said(e: Exception) -> str:
+    """An error in words. A network error's own words hold the address, and an upload's address is a key."""
+    return type(e).__name__ if isinstance(e, requests.RequestException) else f"{type(e).__name__}: {e}"
 
 
 # ---- how it is going: one event per try, kind is "post" (handing over) or "check" (asking)
@@ -62,7 +68,8 @@ def _resting(con, kind: str, platform: str) -> bool:
 
 
 def trouble(con) -> dict[str, str]:
-    """What the user should know, by service; and "following" when TikTok wants a new sign-in there."""
+    """What the user should know, by service; "following" when TikTok wants a new sign-in there, and "videos"
+    when there has been nothing to post for days."""
     out = dict(con.execute("SELECT 'following', reason FROM paused LIMIT 1").fetchall())
     if db.config()["publish"]["enabled"]:
         for platform in db.config()["publish"]["platforms"]:
@@ -70,6 +77,10 @@ def trouble(con) -> dict[str, str]:
                 bad = _failures(con, kind, platform)
                 if bad and (bad[-1][1].startswith("needs you: ") or len(bad) >= 3 and bad[-1][0] - bad[0][0] > STUCK_AFTER):
                     out.setdefault(SERVICE[platform], f"{platform}: {bad[-1][1].removeprefix('needs you: ')}")
+        first, last = con.execute("SELECT MIN(at), MAX(at) FROM events WHERE step='publish' AND message LIKE '%no finished video ready' AND at>"
+                                  "COALESCE((SELECT MAX(at) FROM events WHERE step LIKE 'post-%' AND level='info'),0)").fetchone()
+        if first and last - first > STUCK_AFTER:
+            out["videos"] = "there has been no new video to post for two days"
     return out
 
 
@@ -89,6 +100,7 @@ def online() -> bool:
 popups = False      # only the real program (run.py) turns them on: tests and tools stay silent
 NOTICE = {"buffer": ("TikTok and Instagram posting needs you", "Click to open Buffer."),
           "youtube": ("YouTube posting needs you", "Click to connect YouTube again."),
+          "videos": ("No new Quran videos", "Click to see what went wrong."),
           "following": ("TikTok needs you", "Click to sign in. Your following list is read again when you close that window.")}
 
 
@@ -136,6 +148,8 @@ def looked_at(con, what: str) -> None:
     with db.tx(con):
         if what == "following":
             con.execute("DELETE FROM paused")
+        if what == "videos":
+            db.log(con, "post-any", "the user has seen to it")
         for platform, service in SERVICE.items():
             for kind in ("post", "check") if service == what else ():
                 _note(con, kind, platform, "the user has seen to it", ok=True)
@@ -211,7 +225,7 @@ def step_publish(con) -> list[dict]:
                     break
                 made.append(_hand_over(con, cfg, platform, dict(row), slot, now=bool(missed)))
         except Exception as e:  # noqa: BLE001 - the other platforms go on
-            _note(con, "post", platform, f"{type(e).__name__}: {e}")
+            _note(con, "post", platform, _said(e))
     return made
 
 
@@ -220,16 +234,16 @@ def _hand_over(con, cfg: dict, platform: str, render: dict, slot: datetime, now:
     key, started = (render["render_id"], platform), time.time()
     with db.tx(con):
         con.execute("INSERT INTO posts(render_id,platform,state,slot_at) VALUES(?,?,'pending',?) ON CONFLICT(render_id,platform) DO UPDATE SET "
-                    "state='pending',slot_at=excluded.slot_at,error=NULL,clicked_at=NULL,remote_url=NULL,posted_at=NULL", (*key, slot.timestamp()))
+                    "state='pending',slot_at=excluded.slot_at,error=NULL,clicked_at=NULL,remote_id=NULL,remote_url=NULL,posted_at=NULL", (*key, slot.timestamp()))
     sent = False
 
-    def sending(where: str | None) -> None:
+    def sending(upload: str) -> None:
         """Right before the request that can publish. On record first, should the power go."""
         nonlocal sent
         if (time.time() - started > 3600) if now else (slot.timestamp() - time.time() < 60):       # the computer slept
             raise NotNow("the posting time passed during the upload")
         with db.tx(con):
-            con.execute("UPDATE posts SET clicked_at=?, remote_url=? WHERE render_id=? AND platform=?", (time.time(), where, *key))
+            con.execute("UPDATE posts SET clicked_at=?, remote_id=? WHERE render_id=? AND platform=?", (time.time(), upload, *key))
         sent = True
 
     try:
@@ -243,9 +257,9 @@ def _hand_over(con, cfg: dict, platform: str, render: dict, slot: datetime, now:
     except (NotNow, NeedsUser) as e:           # about the service
         state, error, tries, user = "failed", str(e), 0, isinstance(e, NeedsUser)
     except Exception as e:  # noqa: BLE001 - after the request it may be out: _settle finds out
-        state, error, tries, user = "pending" if sent else "failed", f"{type(e).__name__}: {e}", 0, False
+        state, error, tries, user = "pending" if sent else "failed", _said(e), 0, False
     with db.tx(con):
-        con.execute("UPDATE posts SET state=?, error=?, attempts=attempts+?, remote_url=? WHERE render_id=? AND platform=?" if state == "scheduled" else
+        con.execute("UPDATE posts SET state=?, error=?, attempts=attempts+?, remote_id=? WHERE render_id=? AND platform=?" if state == "scheduled" else
                     "UPDATE posts SET state=?, error=?, attempts=attempts+? WHERE render_id=? AND platform=?",
                     (state, error, tries, *((remote,) if state == "scheduled" else ()), *key))
         _finish(con, render["render_id"])
@@ -265,21 +279,26 @@ def _settle(con, platform: str) -> None:
         key = (r["render_id"], platform)
         try:
             if r["state"] == "pending":
-                known = {k[0] for k in con.execute("SELECT remote_url FROM posts WHERE platform=? AND remote_url IS NOT NULL", (platform,))}
-                remote = api.find(r["remote_url"], r["bytes"]) if platform == "youtube" else api.find(platform, r["caption"], r["clicked_at"], known)
+                known = {k[0] for k in con.execute("SELECT remote_id FROM posts WHERE platform=? AND remote_id IS NOT NULL", (platform,))}
+                remote = api.find(r["remote_id"], r["bytes"]) if platform == "youtube" else \
+                    api.find(platform, r["remote_id"], r["caption"], r["clicked_at"], known)
                 if not remote and now - r["clicked_at"] < 900:
                     continue                   # it may still turn up
                 state, note = ("scheduled", remote) if remote else ("failed", "it never arrived")
             else:
-                state, note = api.state(r["remote_url"])
-                if state == "scheduled":
+                state, note = api.state(r["remote_id"])
+                if state == "scheduled" and now - r["slot_at"] > 7 * 86400:
+                    state, note = "gone", "still not public a week after its time"
+                elif state == "scheduled":
                     if now - r["slot_at"] > 6 * 3600:
                         _note(con, "check", platform, f"{r['render_id']}: its time has passed, but it is not public")
                     continue
         except NeedsUser as e:
             return _note(con, "check", platform, str(e), user=True)
+        except NotNow as e:                    # no use asking about the others
+            return _note(con, "check", platform, str(e))
         except Exception as e:  # noqa: BLE001 - asked again
-            _note(con, "check", platform, f"{r['render_id']}: {type(e).__name__}: {e}")
+            _note(con, "check", platform, f"{r['render_id']}: {_said(e)}")
             if r["state"] == "pending" and now - r["clicked_at"] > 7 * 86400:
                 state, note = "gone", "no answer in a week"
             else:
@@ -288,13 +307,13 @@ def _settle(con, platform: str) -> None:
             if state == "posted":
                 con.execute("UPDATE posts SET state='posted', posted_at=slot_at, remote_url=? WHERE render_id=? AND platform=?", (note, *key))
             elif state == "scheduled":
-                con.execute("UPDATE posts SET state='scheduled', remote_url=?, error=NULL WHERE render_id=? AND platform=?", (note, *key))
+                con.execute("UPDATE posts SET state='scheduled', remote_id=?, error=NULL WHERE render_id=? AND platform=?", (note, *key))
             elif r["state"] == "pending" and state == "failed":
                 con.execute("UPDATE posts SET state='failed', error=? WHERE render_id=? AND platform=?", (note, *key))
             else:
                 con.execute("UPDATE posts SET state='unsure', posted_at=slot_at, error=? WHERE render_id=? AND platform=?", (note, *key))
             _finish(con, r["render_id"])
-            _note(con, "check", platform, f"{r['render_id']}: {state} {note}", ok=state in ("posted", "scheduled") or r["state"] == "pending")
+            _note(con, "check", platform, f"{r['render_id']}: {state} {note}", ok=state in ("posted", "scheduled") or r["state"] == "pending" and state == "failed")
 
 
 def _finish(con, render_id: str) -> None:
@@ -305,13 +324,13 @@ def _finish(con, render_id: str) -> None:
 
 
 def _next_video(con, platform: str):
-    """The oldest finished video this platform does not have, whole and unchanged. One it refused three
-    times goes last. A repeat of what it showed lately is not used."""
+    """The oldest finished video this platform does not have, whole and unchanged. Those it refused three
+    times go last, in turn. A repeat of what it showed lately is not used."""
     import compose
     import media
     rows = con.execute("SELECT * FROM renders r WHERE state='ready' AND render_id NOT IN "
-                       f"(SELECT render_id FROM posts WHERE platform=? AND state IN {DONE_WITH}) ORDER BY EXISTS (SELECT 1 FROM posts p "
-                       "WHERE p.render_id=r.render_id AND p.platform=? AND p.attempts>=3), created_at", (platform, platform)).fetchall()
+                       f"(SELECT render_id FROM posts WHERE platform=? AND state IN {DONE_WITH}) ORDER BY COALESCE((SELECT MAX(p.attempts-2,0) FROM posts p "
+                       "WHERE p.render_id=r.render_id AND p.platform=?),0), created_at", (platform, platform)).fetchall()
     cool = time.time() - db.config()["library"]["audio_cooldown_days"] * 86400
     shown = db.recitals(con, "r.render_id IN (SELECT render_id FROM posts WHERE platform=? AND state IN ('posted','unsure','scheduled') AND COALESCE(posted_at,slot_at)>=?)",
                         (platform, cool))
@@ -341,7 +360,7 @@ def videos_wanted(con, cfg) -> int:
     starve the others, nor pile up videos without end."""
     ready = con.execute("SELECT COUNT(*) FROM renders WHERE state='ready'").fetchone()[0]
     left = min((con.execute("SELECT COUNT(*) FROM renders WHERE state='ready' AND render_id NOT IN "
-                            f"(SELECT render_id FROM posts WHERE platform=? AND state IN {DONE_WITH})", (p,)).fetchone()[0]
+                            f"(SELECT render_id FROM posts WHERE platform=? AND (state IN {DONE_WITH} OR attempts>=3))", (p,)).fetchone()[0]
                 for p in cfg["publish"]["platforms"]), default=ready)
     return max(0, min(cfg["buffer_ready_posts"] - left, 4 * cfg["buffer_ready_posts"] - ready))
 

@@ -19,14 +19,14 @@ ONE_REQUEST = 100 * 1024 ** 2          # a larger file would need Buffer's uploa
 SETTINGS = "https://publish.buffer.com/settings/channels"
 
 CHANNELS = """query($org: OrganizationId!) { channels(input: {organizationId: $org}) {
-  id name service type isDisconnected isLocked isQueuePaused } }"""
+  id name service serviceId type isDisconnected isLocked isQueuePaused } }"""
 CREATE = """mutation($input: CreatePostInput!) { createPost(input: $input) { __typename
   ... on PostActionSuccess { post { id } }
   ... on MutationError { message } } }"""
 POST = "query($id: PostId!) { post(input: {id: $id}) { id status externalLink error { message } } }"
 RECENT = """query($org: OrganizationId!, $channel: ChannelId!, $since: DateTime!) { posts(first: 50, input: {organizationId: $org,
   filter: {channelIds: [$channel], createdAt: {start: $since}}, sort: [{field: createdAt, direction: desc}]}) {
-  edges { node { id text } } pageInfo { hasNextPage } } }"""
+  edges { node { id text assets { id } } } pageInfo { hasNextPage } } }"""
 
 
 def _ask(query: str, variables: dict | None = None, key: str | None = None) -> dict:
@@ -37,7 +37,7 @@ def _ask(query: str, variables: dict | None = None, key: str | None = None) -> d
     if r.status_code == 429:
         raise NotNow("Buffer's request limit is reached")
     if r.status_code >= 500:
-        raise requests.HTTPError(f"Buffer answered {r.status_code}")
+        raise RuntimeError(f"Buffer answered {r.status_code}")
     body = r.json()
     if errors := body.get("errors"):
         codes = {(e.get("extensions") or {}).get("code") for e in errors}
@@ -46,17 +46,21 @@ def _ask(query: str, variables: dict | None = None, key: str | None = None) -> d
             raise NeedsUser(f"Buffer refused the key: {text}")
         if "NOT_FOUND" in codes:
             raise LookupError(text)
-        raise requests.HTTPError(f"Buffer: {text}")
+        raise RuntimeError(f"Buffer: {text}")
     return body["data"]
 
 
 def connect(key: str) -> list[dict]:
-    """Check a new key and save it. Returns the accounts it reaches."""
+    """Check a new key and save it, with the accounts it is for. Without one the saved key is used again.
+    Returns the accounts."""
+    key = key or keys("buffer")["key"]
     orgs = _ask("{ account { organizations { id } } }", key=key)["account"]["organizations"]
     for org in orgs:
-        found = _ask(CHANNELS, {"org": org["id"]}, key)["channels"]
-        if len(orgs) == 1 or any(c["service"] in ("tiktok", "instagram") for c in found):
-            save("buffer", {"key": key, "org": org["id"], "accounts": {c["service"]: c["name"] for c in found}})
+        found = [c for c in _ask(CHANNELS, {"org": org["id"]}, key)["channels"] if c["service"] in ("tiktok", "instagram")]
+        if len({c["service"] for c in found}) < len(found):
+            raise NeedsUser("Buffer has two accounts of the same site: keep the one to post to, and connect again")
+        if found:
+            save("buffer", {"key": key, "org": org["id"], "accounts": {c["service"]: {"id": c["serviceId"], "name": c["name"]} for c in found}})
             return found
     raise NeedsUser("no TikTok or Instagram account is connected in Buffer yet")
 
@@ -67,9 +71,9 @@ def channel(platform: str) -> dict:
     if platform not in k["accounts"]:
         raise NeedsUser(f"{platform} was not in Buffer yet when it was connected: run connect buffer again")
     c = next((c for c in _ask(CHANNELS, {"org": k["org"]})["channels"]
-              if c["service"] == platform and c["name"].lower() == k["accounts"][platform].lower()), None)
+              if c["service"] == platform and c["serviceId"] == k["accounts"][platform]["id"]), None)
     if not c:
-        raise NeedsUser(f"{k['accounts'][platform]} is no longer in Buffer for {platform}: add it there, or run connect buffer again")
+        raise NeedsUser(f"{k['accounts'][platform]['name']} is no longer in Buffer for {platform}: add it there, or run connect buffer again")
     if c["isDisconnected"] or c["isLocked"]:
         raise NeedsUser(f"Buffer has lost its connection to {platform}: refresh it on Buffer's channels page")
     if c["isQueuePaused"]:
@@ -104,7 +108,8 @@ def _upload(video: Path) -> str:
 
 def publish(platform: str, video: Path, caption: str, at: datetime | None, cover_ms: int, sending) -> str:
     """Hand the video over for `at`, or for right now. Returns Buffer's id of the post. `sending` is
-    called just before the one request that makes the post: an error after it leaves the end open."""
+    called with the id of the uploaded file just before the one request that makes the post: an error after
+    it leaves the end open, and that id finds the post."""
     try:
         where, asset = channel(platform), _upload(video)
     except requests.RequestException as e:
@@ -113,7 +118,7 @@ def publish(platform: str, video: Path, caption: str, at: datetime | None, cover
             **({"mode": "customScheduled", "dueAt": at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")} if at else {"mode": "shareNow"}),
             "assets": [{"video": {"id": asset, "metadata": {"thumbnailOffset": cover_ms}}}],
             "metadata": {"instagram": {"type": "reel", "shouldShareToFeed": True}} if platform == "instagram" else {}}
-    sending(None)
+    sending(asset)
     got = _ask(CREATE, {"input": post})["createPost"]
     kind = got["__typename"]
     if kind == "PostActionSuccess":
@@ -142,14 +147,14 @@ def state(post_id: str) -> tuple[str, str]:
     return ("scheduled", "") if p["status"] in ("scheduled", "sending") else ("gone", f"it is now a {p['status']} in Buffer")
 
 
-def find(platform: str, caption: str, since: float, known: set[str]) -> str | None:
-    """The post made by a request whose answer never came: same words, made since then, not one already on record."""
+def find(platform: str, asset: str, caption: str, since: float, known: set[str]) -> str | None:
+    """The post made by a request whose answer never came: the one with the file uploaded for it."""
     start = datetime.fromtimestamp(since, timezone.utc) - timedelta(minutes=10)          # the two clocks may differ
     got = _ask(RECENT, {"org": keys("buffer")["org"], "channel": channel(platform)["id"],
                         "since": start.strftime("%Y-%m-%dT%H:%M:%S.000Z")})["posts"]
-    if got["pageInfo"]["hasNextPage"]:
-        raise RuntimeError("too many new posts in Buffer to tell")
-    ours = [e["node"]["id"] for e in got["edges"] if e["node"]["text"].split() == caption.split() and e["node"]["id"] not in known]
-    if len(ours) > 1:
-        raise RuntimeError("more than one new post in Buffer has these words")
-    return ours[0] if ours else None
+    posts = [e["node"] for e in got["edges"]]
+    if ours := next((p["id"] for p in posts if any(a["id"] == asset for a in p["assets"])), None):
+        return ours
+    if got["pageInfo"]["hasNextPage"] or any(p["id"] not in known and p["text"].split() == caption.split() for p in posts):
+        raise RuntimeError("Buffer has a new post that may be this one")
+    return None

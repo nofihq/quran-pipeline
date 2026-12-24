@@ -6,6 +6,7 @@ writes them; nothing prints them.
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 
@@ -34,12 +35,14 @@ def keys(service: str) -> dict:
 
 
 def save(service: str, value: dict) -> None:
-    saved = json.loads(KEYS.read_text(encoding="utf-8")) if KEYS.exists() else {}
     KEYS.parent.mkdir(parents=True, exist_ok=True)
     tmp = KEYS.with_suffix(".tmp")
-    tmp.unlink(missing_ok=True)
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
-        json.dump({**saved, service: value}, f, indent=1)
-        f.flush()
-        os.fsync(f.fileno())
-    tmp.replace(KEYS)
+    with KEYS.with_suffix(".lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)           # both services may be connected at the same moment
+        saved = json.loads(KEYS.read_text(encoding="utf-8")) if KEYS.exists() else {}
+        tmp.unlink(missing_ok=True)
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+            json.dump({**saved, service: value}, f, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        tmp.replace(KEYS)

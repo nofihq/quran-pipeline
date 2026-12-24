@@ -55,7 +55,7 @@ def connect(client_file: Path | None = None) -> dict:
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         page = f"{AUTH}?" + urllib.parse.urlencode({
             "client_id": client["client_id"], "redirect_uri": back, "response_type": "code", "scope": SCOPES, "state": want,
-            "access_type": "offline", "prompt": "consent", "code_challenge": challenge, "code_challenge_method": "S256"})
+            "access_type": "offline", "prompt": "select_account consent", "code_challenge": challenge, "code_challenge_method": "S256"})
         print("Allow access on Google's page. If no page opens, open this address:\n" + page, flush=True)
         webbrowser.open(page)
         server.timeout, deadline = 5, time.monotonic() + 900
@@ -72,6 +72,13 @@ def connect(client_file: Path | None = None) -> dict:
                         headers={"Authorization": f"Bearer {body['access_token']}"}).json().get("items") or []
     if len(mine) != 1:
         raise NeedsUser("this Google account has no YouTube channel, or the YouTube API is not turned on in the project")
+    try:
+        before = keys("youtube")["channel"]
+    except NeedsUser:
+        before = mine[0]["id"]
+    if before != mine[0]["id"]:
+        raise NeedsUser(f"this is another channel ({mine[0]['snippet']['title']}) than the one videos went to before. "
+                        "Choose that one; to really change it, first take \"youtube\" out of data/flow/keys.json")
     save("youtube", {"client_id": client["client_id"], "client_secret": client["client_secret"],
                      "refresh_token": body["refresh_token"], "channel": mine[0]["id"]})
     return {"id": mine[0]["id"], "name": mine[0]["snippet"]["title"]}
@@ -140,7 +147,7 @@ def state(video_id: str) -> tuple[str, str]:
     s = items[0]["status"]
     if s.get("uploadStatus") in ("failed", "rejected", "deleted"):
         return "failed", f"{s['uploadStatus']}: {s.get('failureReason') or s.get('rejectionReason') or ''}"
-    if s["privacyStatus"] == "public":
+    if s["privacyStatus"] == "public" and s.get("uploadStatus") == "processed":
         return "posted", f"https://www.youtube.com/shorts/{video_id}"
     return "scheduled", ""
 
@@ -150,6 +157,6 @@ def find(upload: str, size: int) -> str | None:
     r = requests.put(upload, timeout=60, headers={"Authorization": f"Bearer {_token()}", "Content-Length": "0", "Content-Range": f"bytes */{size}"})
     if r.status_code in (200, 201):
         return r.json()["id"]
-    if r.status_code == 308 or 400 <= r.status_code < 500 and r.status_code not in (401, 403, 404, 410, 429):
+    if r.status_code == 308:               # "resume incomplete": the only answer that says so
         return None
     raise RuntimeError(f"YouTube cannot say yet what became of the upload ({r.status_code})")
