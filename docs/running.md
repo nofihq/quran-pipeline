@@ -87,13 +87,16 @@ API. Both are free, and you can use only one of them (`publish.platforms`).
 
 **YouTube**
 
-1. [Make a Google project](https://console.cloud.google.com/projectcreate) with the account that owns
-   the channel, and [turn on the YouTube Data API](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
-2. Set up the [consent screen](https://console.cloud.google.com/auth/overview): External. Under
-   Audience choose **Publish app**. While it says Testing, the access ends every seven days.
-3. Under Clients, create one of the type **Desktop app** and download its JSON file.
-4. Run `connect youtube`. It finds that file in your Downloads or home folder. Google warns that the app is
-   not verified: it is your own. Tick every box.
+1. Open Google's [Personal mode page](https://console.cloud.google.com/auth/overview/personal) with the
+   account that owns the channel. Create a new project with a client of the type **Desktop app**, and
+   download its JSON file. Personal mode needs no website or review, and the access does not end every
+   seven days.
+2. [Turn on the YouTube Data API](https://console.cloud.google.com/apis/library/youtube.googleapis.com)
+   in that project.
+3. Run `connect youtube`. It finds that file in your Downloads or home folder. Tick every box.
+
+YouTube also limits how many videos a channel may upload in a day, and does not say how many. When the
+limit is reached, the upload is tried again by itself.
 
 Then watch a few videos in `data/flow/ready/`, and set `"publish": {"enabled": true}` in
 `config/flow.local.json`.
