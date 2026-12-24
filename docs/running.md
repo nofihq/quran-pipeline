@@ -41,7 +41,7 @@ It runs while you are logged in. `loginctl enable-linger` keeps it going after y
 ## Tracked accounts and the backlog
 
 - The list of people you follow is read once a day. Follow someone on TikTok to add them.
-  Unfollow to drop them: their unposted pieces are removed. Videos already scheduled on a site still go out.
+  Unfollow to drop them: their unposted pieces are removed. Videos already handed over still go out.
 - An account listed by hand is added at the next daily look. To stop one, add it to
   `intake.ignore_accounts`; removing it from the list is not enough.
 - A new account is tried with its 5 newest posts. If it has recitations or clean scenery, its
@@ -64,36 +64,47 @@ Each starts with `.venv-flow/bin/python scripts/flow/run.py`.
 | `stock` | Look for stock clips now, if turned on |
 | `work [N]` | Download and sort waiting posts |
 | `compose [N]` | Make videos |
-| `publish --dry-run [PLATFORM]` | Try posting without the last click |
+| `publish` | Hand finished videos over now |
 | `gc` | Clean up now |
-| `login [PLATFORM]` | Open Chrome to sign in |
-| `resume PLATFORM [posted or retry]` | Go on after a sign-in, or say what became of an unclear post |
+| `connect buffer` | Connect TikTok and Instagram for posting |
+| `connect youtube [FILE]` | Connect YouTube for posting |
+| `login` | Open Chrome to sign in to TikTok, for your following list |
 | `flag VIDEO.mp4 "what is wrong"` | Take back a wrong video; it is never made again |
 
 ## Posting
 
-1. Sign in: `login tiktok`, `login instagram`, `login youtube`. Close the window each time.
-2. Watch a few videos in `data/flow/ready/`.
-3. Try it with `publish --dry-run`. TikTok and Instagram discard the upload. YouTube keeps a
-   private draft.
-4. Set `"publish": {"enabled": true}` in `config/flow.local.json`.
+TikTok and Instagram are posted through [Buffer](https://buffer.com), YouTube through Google's own
+API. Both are free, and you can use only one of them (`publish.platforms`).
 
-It fills in each site's own upload page in Chrome, as you would. If a site asks for a
-sign-in or a check, posting there stops until you have done it: `status` shows it, and
-`resume PLATFORM` goes on. The other platforms carry on. A desktop notification appears only for
-this, or when a site keeps failing. Click it to open the site in the flow's own Chrome; posting
-goes on when you close that window.
+**TikTok and Instagram**
 
-Videos are handed to each site's own scheduler up to a week ahead (`publish.schedule_days`), one
-per platform per run. They go out on time even if the computer is off. `status` shows how far
-each platform is filled (`scheduled_until`). TikTok asks once to keep scheduled videos on its
-servers until then; the flow agrees. To change or stop a scheduled video, use the site itself:
-TikTok Studio, `instagram.com/scheduled_content` or YouTube Studio. If a scheduler does not
-work, the videos are posted at their time instead, while the computer is on.
+1. Make a free Buffer account and connect TikTok and Instagram on its
+   [channels page](https://publish.buffer.com/settings/channels). Instagram must be a Business or
+   Creator account, or Buffer only sends you reminders.
+2. Make a key on the [API page](https://publish.buffer.com/settings/api). It needs `account:read`,
+   `posts:read`, `posts:write`, `assets:read` and `assets:write`. Choose the longest expiration.
+3. Run `connect buffer` and paste the key.
 
-If the computer goes off or to sleep in the middle of a post, nothing is posted twice. A post
-cut off before the last click is made again. After the last click, the account's own list of
-videos decides, on every later run. A video still not listed a day later is left out there.
+**YouTube**
+
+1. [Make a Google project](https://console.cloud.google.com/projectcreate) with the account that owns
+   the channel, and [turn on the YouTube Data API](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
+2. Set up the [consent screen](https://console.cloud.google.com/auth/overview): External. Under
+   Audience choose **Publish app**. While it says Testing, the access ends every seven days.
+3. Under Clients, create one of the type **Desktop app** and download its JSON file.
+4. Run `connect youtube`. It takes that file from your Downloads folder. Google warns that the app is
+   not verified: it is your own. Tick every box.
+
+Then watch a few videos in `data/flow/ready/`, and set `"publish": {"enabled": true}` in
+`config/flow.local.json`.
+
+Videos are handed over up to a week ahead (`publish.schedule_days`) and go out on time even if the
+computer is off. `status` shows how far each platform is filled (`scheduled_until`). To change or stop
+one, use Buffer or YouTube Studio.
+
+Nothing is posted twice, also when the computer goes off in the middle. After a failure it tries again
+by itself, and the other platforms carry on. A desktop notification appears only when a key or
+connection has ended, or when nothing has worked for two days. Click it to put it right.
 
 Automated posting may be against a platform's rules. Check them before you turn it on.
 
@@ -106,7 +117,8 @@ Automated posting may be against a platform's rules. Check them before you turn 
 | `review/` | Held recitations, sorted by reason | Up to 1.5 GB, oldest go first |
 | `data/flow/downloads/`, `work/` | Temporary files | A day |
 | `data/flow/flow.sqlite3` | The record of everything done | For good |
-| `data/browser-profiles/` | Your sign-ins. Treat it like a password. | For good |
+| `data/flow/keys.json` | Your posting keys. Treat it like a password. | For good |
+| `data/browser-profiles/` | Your TikTok sign-in. Treat it like a password. | For good |
 | `models/` | Models, outside the 10 GB limit | For good |
 
 At 10 GB, downloading pauses. The most-used backgrounds and recitations are then removed.

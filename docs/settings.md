@@ -88,12 +88,10 @@ The slow opening from black and the closing are set at the top of
 | `platforms` | all three | Any of `tiktok`, `instagram`, `youtube`. |
 | `slots` | two a day each | Posting times for each platform. |
 | `missed_slot_grace_minutes` | 120 | A time missed by more than this is made up for only if the next one is at least this far away. However long the computer was off, that is one video per platform. |
-| `schedule_days` | 7 | Videos are given to each site's own scheduler this many days ahead (at most 9), so they go out while the computer is off. 0 posts each one at its time instead. |
-| `schedule_per_day` | 8 | At most this many uploads a day to each platform, while the days ahead fill up. |
+| `schedule_days` | 7 | Videos are handed over this many days ahead, so they go out while the computer is off. Buffer's free plan holds ten at a time per account. 0 posts each one at its time instead. |
 | `give_up_days` | 14 | A video some platform has taken counts as finished after this, even if another never did. |
 | `hashtags` | five | Added to every caption. |
 | `youtube.made_for_kids` | false | YouTube's audience question. |
-| `youtube.skip_claimed` | false | True keeps a video with a copyright claim private. |
 
 ## Reciter names
 

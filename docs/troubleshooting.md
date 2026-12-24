@@ -21,10 +21,11 @@ python3 scripts/setup.py --check
 | Out of GPU memory | Close other programs that use the graphics card. |
 | `the flow browser profile is busy` | A sign-in window is still open. Close it. |
 | `another flow run is in progress` | Nothing is wrong; the other run will finish. |
-| `empty or inconsistent following list` | TikTok did not show the list. Run `login tiktok`, check you are signed in, and try `follow`. Your accounts are kept. |
+| `empty or inconsistent following list` | TikTok did not show the list. Run `login`, check you are signed in, and try `follow`. Your accounts are kept. |
 | `yt-dlp could not list` or `could not download` | It retries by itself. If it goes on for days, TikTok has probably changed: update `yt-dlp` in `requirements-flow.txt` and run setup again. |
 | `no usable picture ... waiting for backgrounds` | Every background is resting, already in a waiting video or too short, or there are none yet. Follow accounts with scenery, or turn on [stock backgrounds](settings.md#stock-backgrounds-stock). |
-| `needs_user` | A site wants you. Open it, see whether the video went up, and finish any check it asks for. |
+| `buffer` or `youtube` under `waiting_for_you` | What it says there. Usually the key or the connection has ended: run `connect buffer` or `connect youtube` again. |
+| `this file is not for a 'Desktop app' client` | The Google client is of another type. Create one of the type Desktop app. |
 | Pexels or Pixabay `refused the key` | Check the key in `.env`. |
 | Many recitations in `review/` | Expected for echo, music or talking over the recitation. Each folder has a `reason.json`. |
 | A video has wrong subtitles | `flag VIDEO.mp4 "what is wrong"` takes it back. |

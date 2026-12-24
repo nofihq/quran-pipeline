@@ -70,7 +70,7 @@ Your own choices go in two files that git ignores. The defaults stay untouched.
 Then sign in once. A normal Chrome window opens; sign in and close it.
 
 ```bash
-.venv-flow/bin/python scripts/flow/run.py login tiktok
+.venv-flow/bin/python scripts/flow/run.py login
 ```
 
 **Or** list accounts by hand, with no sign-in. Create `config/tracked_accounts.local.json`:
@@ -87,7 +87,7 @@ Then sign in once. A normal Chrome window opens; sign in and close it.
 `"flow": true` is needed; without it the entry is ignored. The second form says every
 recitation on that account is by that reciter.
 
-You can do both. Your sign-ins stay in `data/browser-profiles/`, which git ignores.
+You can do both. Your sign-in stays in `data/browser-profiles/`, which git ignores.
 
 ## 4. First run
 

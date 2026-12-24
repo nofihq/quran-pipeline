@@ -22,13 +22,10 @@ followed accounts ─► list posts (yt-dlp) ─► download ─► engine + on-
 
 ## One run
 
-The flow uses its own Chrome profile on an invisible X display (Xvfb).
-The login command opens ordinary Chrome on the desktop using the same profile.
-Close the login window when done so other browser steps can acquire the lock.
-With one platform specified, the command checks for a session cookie after
-Chrome exits. A saved password alone does not establish a session. The site
-can still request verification or reject an expired session. Complete any
-verification with the site. Repeated login attempts are not automated.
+Only the TikTok following list is read with a browser: the flow's own Chrome profile on an invisible X
+display (Xvfb). `login` opens ordinary Chrome on the desktop with the same profile; close it when done.
+A saved password alone does not establish a session, and TikTok can still ask for a verification. When it
+does, the list is left alone until you have been there. Posting does not depend on it.
 
 A tick does only what is new: the following list is read once a day (new
 follows are probed in the same tick and their popular posts fetched in the next, unfollowed accounts stop being polled and lose their
@@ -276,54 +273,26 @@ recording success. A local draft does not prove a remote copy exists.
   posting slots that were missed, however many, only the last is made up for, and not when the next
   one is less than 2 hours away (`missed_slot_grace_minutes`): one video per platform, never a burst.
   The computer is asked not to sleep during a post.
-- **Scheduling ahead.** Every run gives one video per platform to that site's own scheduler, for the first free
-  slot at least 90 minutes away and at most `schedule_days` ahead (`_schedule_ahead`; at most `schedule_per_day` a
-  day). The day and time are read back from the page before the click, and the site's own list of scheduled posts
-  must then show the video. A quarter of an hour after its time the flow looks whether it is public
-  (`_check_due`); one that is not after six hours is left out, and when the last three were all missing the platform is paused. After three
-  failed tries scheduling rests for six hours and the slots are posted at their time. YouTube takes only so many
-  uploads a day (seven or so on a new channel); when it says so, scheduling rests at once, and you are told only
-  if it refused on each of the last three days and took nothing.
-- **What counts as posted.** Only the account's own list of published videos: TikTok Studio's posts, the
-  Instagram profile's post count, or the YouTube Studio row of that video saying Public. It is read before
-  the upload and again after the final click; messages on the page only say when to look.
-  After a cut-off post, and for scheduled ones, the video itself is looked for: its caption and day, or its address on YouTube.
-- **Posting** is off until you turn it on (`publish.enabled`). Each publisher fills the
-  platform's own upload page in the flow's signed-in Chrome on the invisible
-  display, muted: `post_tiktok.py`, `post_instagram.py`, `post_youtube.py`. No paid or
-  limited API is used. (YouTube's free API keeps uploads from unaudited projects
-  private, and Instagram's needs a Meta developer app.) A durable `pending`
-  record precedes a live attempt. The caption is read back from the page before the final
-  click and typed again if the page dropped part of it. A failure before the final click posted nothing, so
-  it is tried again; twelve in a row pause the platform. Verification prompts, and any
-  failure after the final click, stop later submissions on that platform and show a
-  desktop notification; the other platforms go on. A TikTok verification also stops the
-  daily look at the following list, not the intake of known accounts. `status` lists what waits.
-  Once you have dealt with it, `run.py resume tiktok` (or `instagram`, `youtube`) goes on. When it
-  is unclear whether a video went up, look on the platform and say so: `resume tiktok posted`
-  or `resume tiktok retry`. Nothing is ever resubmitted blindly. While a platform waits you are
-  reminded once a day.
-- **One account per platform.** TikTok's is `tiktok_self`; the first Instagram and YouTube accounts
-  seen are remembered in `data/flow/accounts.json`. Signed in with another one, that platform stops
-  and tells you, before any upload and before the following list is believed.
-  Missing or changed files and legacy renders without a verified checksum are
-  marked failed before upload.
-- **Cover.** Videos open on black, so the brightest, clearest of nine moments is uploaded
+- **Posting** is off until you turn it on (`publish.enabled`). TikTok and Instagram go through
+  [Buffer's API](https://developers.buffer.com) (`buffer_api.py`), YouTube through Google's own
+  (`youtube_api.py`), both free. `posting.py` decides which video goes where and when. Keys are in
+  `data/flow/keys.json`, readable by you only, and never in the log.
+- **Scheduling ahead.** Every run hands over up to three videos per platform, for the first free slots at least
+  10 minutes away and at most `schedule_days` ahead. The services publish them, also while the computer is
+  off. Buffer's free plan holds ten waiting posts per account, which is five days at two a day.
+- **What counts as posted.** The service is asked about that one video, from ten minutes after its time. One that is
+  still not public a week later, that the service failed to publish, or that you removed there is left out and not
+  sent again: a second try could be a second post.
+- **Interrupted posts.** The id of the uploaded file is put on record before the request that can publish. If the
+  computer dies before that request, the video is simply handed over again. If it dies after it, or no answer
+  comes, the service is asked about that very file: found means handed over, and it is sent again only when the
+  service says it never arrived. Still no answer after a week: it is left out.
+- **Failures** never stop a platform for good, and one platform never holds up another. After a failure it rests
+  30 minutes, twice as long each time, up to 6 hours. A video a service refuses three times goes last. You are told,
+  once a day, only when you alone can help (a key or a connection has ended), when nothing has worked for
+  two days, or when there has been no new video for two days. No internet at all is not a failure.
+- **One account per platform.** Videos go only to the accounts that were there at `connect`, known by their
+  permanent id. `connect youtube` refuses another channel than before.
+  Missing or changed files are marked failed before upload.
+- **Cover.** Videos open on black, so the brightest, clearest of nine moments is asked for
   as the cover. YouTube picks its own frame for Shorts.
-- **YouTube claims.** The upload stays private until YouTube's copyright check
-  is complete (20 minutes at most). Whatever it says, the video is then published: a claim only gives
-  its owner the earnings. (YouTube hides a claimed Short over one minute from viewers for as
-  long as the claim stands.) With `publish.youtube.skip_claimed: true` a claimed video stays a
-  private draft instead, still goes to the other platforms, copies of that recitation are not
-  tried there again, and the next video takes the slot (at most three uploads per slot, over all
-  runs, and none while YouTube is already more than `buffer_ready_posts` videos ahead of another
-  platform).
-- **Interrupted posts.** The final click is put on record before it is made. If the computer dies
-  before it, the post is simply made again. If it dies after it, or the page never answers, the
-  account's own list of videos is read on every tick: listed means posted. A video still not listed
-  after a day is left out on that platform and never sent again there, so nothing goes up twice.
-  The third of those in a row waits for you.
-- **Dry run.** Only `publish` accepts `--dry-run`, optionally with platform
-  names. It does everything but the last click. TikTok and Instagram uploads
-  are discarded. YouTube keeps a private draft. Instagram has no drafts on the
-  web, and Meta Business Suite saves drafts only for Facebook.

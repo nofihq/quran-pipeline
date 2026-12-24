@@ -143,11 +143,10 @@ A finished video **is posted** when all of these are true:
 | Rule | Why | Change it |
 | --- | --- | --- |
 | Posting is on. | It is off until you decide. | `publish.enabled` |
-| The platform is listed and has a free posting time in the coming week. The site's own scheduler then puts it out at that time. | You choose where and when; the computer may be off by then. | `publish.platforms`, `publish.slots`, `publish.schedule_days`, `timezone` |
+| The platform is listed and has a free posting time in the coming week. The posting service then puts it out at that time. | You choose where and when; the computer may be off by then. | `publish.platforms`, `publish.slots`, `publish.schedule_days`, `timezone` |
 | After the computer was off, only the last missed time is made up for, and not when the next one is near. | No burst of late posts. | `publish.missed_slot_grace_minutes` |
 | The file is unchanged since it was made. | A damaged video is never posted. | Fixed |
-| The platform is not waiting for you. If it asked for a check, or a result was unclear, it stops there. | Avoids posting twice, and never gets around a security check. | Fixed |
-| On YouTube, the copyright check has run. A claimed video is posted all the same. | A claim only gives its owner the earnings. YouTube hides a claimed Short over one minute from viewers while the claim stands. | `publish.youtube.skip_claimed` keeps every claimed video private |
+| The platform does not already have it, and there is no doubt whether it does. | Nothing goes up twice. | Fixed |
 
 A finished video is deleted once every platform is done with it (`posted_keep_days`), or when one
 has not taken it after `publish.give_up_days`, if another one has. Used backgrounds and recitations
