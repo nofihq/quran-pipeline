@@ -64,13 +64,12 @@ def collect(con) -> dict:
         if str(p) not in known and now - p.stat().st_mtime > 86400:
             p.unlink(missing_ok=True)
             removed.append(str(p))
-    # A video one platform never took (it waits for the user, or misses its slots) counts as finished
+    # A video one platform never took (its service is stuck) counts as finished
     # two weeks after another posted it, or earlier when more than two buffers of such videos wait:
     # they must not take the room of new ones for the platforms that do post. One whose
     # upload nobody saw end keeps its file until the user has settled it.
-    import run
-    ran = run.running(con, cfg)
-    unsettled = "(SELECT render_id FROM posts WHERE state IN ('pending','needs_user'))"
+    ran = cfg["publish"]["platforms"]
+    unsettled = "(SELECT render_id FROM posts WHERE state='pending')"
     waiting = [r[0] for r in con.execute(
         f"SELECT render_id FROM renders r WHERE state='ready' AND render_id NOT IN {unsettled} AND EXISTS (SELECT 1 FROM posts p WHERE p.render_id=r.render_id "
         f"AND p.state IN ('posted','unsure') AND p.platform IN ({','.join('?' * len(ran))})) ORDER BY created_at DESC", ran)]

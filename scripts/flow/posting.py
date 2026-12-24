@@ -1,84 +1,354 @@
-"""What the three publishers share: stopping for a person, and the cover picture.
+"""Posting: which video goes where and when, and what became of it.
 
-Each publisher fills the page a person uses, in the flow's own signed-in Chrome on the
-invisible display. Nothing here solves a CAPTCHA or a verification: it stops, saves a
-screenshot, and the platform waits for the user while the others go on.
+A video is handed to a service (buffer_api.py, youtube_api.py) for a posting time in the coming
+days, and the service publishes it, also while this computer is off. Every video has the service's
+own id, so what became of it is asked, never guessed.
+
+A row in `posts` goes: pending -> scheduled -> posted. "failed" is tried again. "unsure" is not:
+the service says it did not go out, or the user removed it, and a second try could be a second post.
+
+Nothing here ever stops for good. A failure is tried again, later each time, and the user is told
+only when they alone can help, or when nothing has worked for two days.
 """
 from __future__ import annotations
 
 import html
-import json
+import importlib
 import os
-import re
 import signal
 import socket
 import subprocess
 import sys
 import time
-import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 
-import browser
 import db
+from remote import NeedsUser, NotNow, Refused
 
-CHALLENGE = '[id*="captcha" i]:visible, [class*="captcha" i]:visible, iframe[src*="captcha" i]:visible'
-CHECK_TEXT = re.compile(r"Drag the puzzle|verify to continue|Select all images|verify you are human|Verify it.s you|"
-                        r"Confirm it.s you|suspicious (login|activity)|We suspect automated behavior|"
-                        r"Help us confirm", re.I)
-SIGN_IN = re.compile(r"/login|/challenge/|/accounts/(login|suspended)|accounts\.google\.com|/checkpoint/", re.I)
-
-
-class NeedsUser(RuntimeError):
-    pass
-
-
-class Challenge(NeedsUser):
-    """The platform wants the user to sign in or prove it: nothing signed in runs there until then."""
+SERVICE = {"tiktok": "buffer", "instagram": "buffer", "youtube": "youtube"}
+DONE_WITH = "('draft','pending','scheduled','posted','claimed','unsure')"     # a platform is done with, or busy with, a video
+PER_RUN = 3                    # videos handed to one platform in one run
+LEAD = timedelta(minutes=10)   # a posting time nearer than this is posted when it has come
+LOOK_AFTER = 600               # seconds after its time a video is looked for
+REST = 1800, 6 * 3600          # seconds to wait after a first failure, doubled each time, up to the second
+STUCK_AFTER = 2 * 86400        # nothing has worked for so long: the user should know
 
 
-class Limit(RuntimeError):
-    """The site takes no more uploads today. That lifts by itself."""
+def _api(platform: str):
+    return importlib.import_module(f"{SERVICE[platform]}_api")
 
 
-def pause(con, platform: str, reason: str) -> None:
+# ---- how it is going: one event per try, kind is "post" (handing over) or "check" (asking)
+
+def _note(con, kind: str, platform: str, message: str, ok: bool = False, user: bool = False) -> None:
+    db.log(con, f"{kind}-{platform}", ("needs you: " if user else "") + message, "info" if ok else "warn")
+
+
+def _failures(con, kind: str, platform: str) -> list[tuple[float, str]]:
+    """The failures since it last worked, oldest first."""
+    step, now = f"{kind}-{platform}", time.time() + 60             # not a time from a wrong clock
+    ok = con.execute("SELECT MAX(at) FROM events WHERE step=? AND level='info' AND at<=?", (step, now)).fetchone()[0] or 0
+    return [tuple(r) for r in con.execute("SELECT at, message FROM events WHERE step=? AND level='warn' AND at>? AND at<=? ORDER BY at", (step, ok, now))]
+
+
+def _resting(con, kind: str, platform: str) -> bool:
+    bad = _failures(con, kind, platform)
+    return bool(bad) and time.time() - bad[-1][0] < min(REST[1], REST[0] * 2 ** min(len(bad) - 1, 10)) - 300     # a tick may come early
+
+
+def trouble(con) -> dict[str, str]:
+    """What the user should know, by service; and "following" when TikTok wants a new sign-in there."""
+    out = dict(con.execute("SELECT 'following', reason FROM paused LIMIT 1").fetchall())
+    if db.config()["publish"]["enabled"]:
+        for platform in db.config()["publish"]["platforms"]:
+            for kind in ("post", "check"):
+                bad = _failures(con, kind, platform)
+                if bad and (bad[-1][1].startswith("needs you: ") or len(bad) >= 3 and bad[-1][0] - bad[0][0] > STUCK_AFTER):
+                    out.setdefault(SERVICE[platform], f"{platform}: {bad[-1][1].removeprefix('needs you: ')}")
+    return out
+
+
+def online() -> bool:
+    """There is internet at all. Without this an outage here would look like failing services."""
+    for host in ("api.buffer.com", "www.googleapis.com"):
+        try:
+            socket.create_connection((host, 443), timeout=10).close()
+            return True
+        except OSError:
+            continue
+    return False
+
+
+# ---- telling the user
+
+popups = False      # only the real program (run.py) turns them on: tests and tools stay silent
+NOTICE = {"buffer": ("TikTok and Instagram posting needs you", "Click to open Buffer."),
+          "youtube": ("YouTube posting needs you", "Click to connect YouTube again."),
+          "following": ("TikTok needs you", "Click to sign in. Your following list is read again when you close that window.")}
+
+
+def remind(con) -> None:
+    """A desktop notification for what only the user can settle, once a day. It waits for its click in
+    a unit of its own, as this run ends long before."""
+    for what, reason in trouble(con).items():
+        told = con.execute("SELECT MAX(at) FROM events WHERE step='remind' AND message=? AND at<=?", (what, time.time() + 60)).fetchone()[0] or 0
+        if time.time() - told < 24 * 3600:
+            continue
+        if popups:
+            unit = f"quran-flow-notice-{what}"          # one for each: while it waits, a second does not start
+            try:
+                shown = subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit], timeout=20).returncode == 0 or subprocess.run(
+                    ["systemd-run", "--user", "--collect", "--quiet", f"--unit={unit}", sys.executable,
+                     str(Path(__file__).with_name("run.py")), "notice", what, reason[:200]], capture_output=True, timeout=20).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                shown = False                           # no desktop session; `run.py status` shows it as well
+            if not shown:
+                continue
+        with db.tx(con):
+            db.log(con, "remind", what)
+
+
+def notice(what: str, reason: str) -> bool:
+    """Show the notification and wait. True when it was clicked."""
+    title, help_ = NOTICE[what]
+    shown = subprocess.run(["notify-send", "-a", "Quran flow", "-A", "default=Open", "-A", "open=Open", title, f"{html.escape(reason)}\n{help_}"],
+                           capture_output=True, text=True)
+    return shown.stdout.strip() in ("default", "open")
+
+
+def pause(con, reason: str) -> None:
+    """TikTok asked for the user: the following list is not read until then."""
     with db.tx(con):
-        con.execute("INSERT INTO paused(platform,reason,at) VALUES(?,?,?) ON CONFLICT(platform) DO NOTHING", (platform, reason, time.time()))
-    tell(con, platform, reason)
+        con.execute("INSERT INTO paused(platform,reason,at) VALUES('tiktok',?,?) ON CONFLICT(platform) DO NOTHING", (reason, time.time()))
 
 
-def paused(con, platform: str) -> bool:
-    return con.execute("SELECT 1 FROM paused WHERE platform=?", (platform,)).fetchone() is not None
+def paused(con) -> bool:
+    return con.execute("SELECT 1 FROM paused").fetchone() is not None
 
 
-sent = False        # the final click of the current post was made: from here a failure may still have posted it
-on_click = None     # called with the list's count and the video's address, to be on record if the power goes
-right_time = None   # called before every click that can publish; raises when the video may not go out now
+def looked_at(con, what: str) -> None:
+    """The user has seen to it: try again at the next run."""
+    with db.tx(con):
+        if what == "following":
+            con.execute("DELETE FROM paused")
+        for platform, service in SERVICE.items():
+            for kind in ("post", "check") if service == what else ():
+                _note(con, kind, platform, "the user has seen to it", ok=True)
 
 
-def in_time(at: datetime | None = None) -> None:
-    if at and time.time() > at.timestamp() - 15 * 60:
-        raise RuntimeError(f"too late to schedule for {at:%d %b %H:%M}")
-    if right_time:
-        right_time()
+# ---- posting times
+
+def due_slots(cfg: dict, now: datetime, platform: str) -> list[datetime]:
+    """Slots of the last two days at or before now, newest first."""
+    return sorted((s for s in _slots(cfg, now, platform, (-1, 0)) if s <= now), reverse=True)
 
 
-def sending(before: int, url: str | None = None, at: datetime | None = None) -> None:
-    """Each publisher calls this right before its final click. The computer may have slept since the
-    time was filled in: one that is (nearly) past is not sent, as a site could post it at once."""
-    global sent
-    in_time(at)
-    if on_click:
-        on_click(before, url)
-    sent = True
+def coming_slots(cfg: dict, now: datetime, platform: str, days: int) -> list[datetime]:
+    """Slots after now and within `days`, soonest first."""
+    return sorted(s for s in _slots(cfg, now, platform, range(days + 1)) if now < s <= now + timedelta(days=days))
+
+
+def _slots(cfg: dict, now: datetime, platform: str, days) -> list[datetime]:
+    tz = ZoneInfo(cfg["timezone"])
+    today = now.astimezone(tz).date()
+    return [datetime.combine(today + timedelta(days=d), datetime.strptime(t, "%H:%M").time(), tz)
+            for d in days for t in cfg["publish"]["slots"].get(platform, [])]
+
+
+def _missed(con, cfg: dict, platform: str, now: datetime) -> datetime | None:
+    """The last posting time, when nothing went out for it: it is made up for now. Not when the computer
+    was off for longer and the next one is near: no two in a row."""
+    slot = next(iter(due_slots(cfg, now, platform)), None)
+    if not slot or con.execute("SELECT 1 FROM posts WHERE platform=? AND state<>'failed' AND (slot_at BETWEEN ? AND ? OR posted_at BETWEEN ? AND ?)",
+                               (platform, *(slot.timestamp(), now.timestamp() + 3600) * 2)).fetchone():
+        return None
+    grace = timedelta(minutes=cfg["publish"]["missed_slot_grace_minutes"])
+    if now - slot > grace and coming_slots(cfg, now, platform, 2)[0] - now < grace:
+        return None
+    return slot
+
+
+def _next_free(con, cfg: dict, platform: str, now: datetime) -> datetime | None:
+    """The soonest posting time of the coming days that has no video yet."""
+    taken = {round(r[0]) for r in con.execute("SELECT slot_at FROM posts WHERE platform=? AND state NOT IN ('failed','claimed') AND slot_at>?",
+                                              (platform, now.timestamp()))}
+    if len(taken) >= getattr(_api(platform), "QUEUE", 1000):
+        return None
+    return next((s for s in coming_slots(cfg, now, platform, cfg["publish"]["schedule_days"])
+                 if s >= now + LEAD and round(s.timestamp()) not in taken), None)
+
+
+# ---- one run
+
+def step_publish(con) -> list[dict]:
+    """Ask what became of earlier videos, then hand over new ones. One platform never holds up another."""
+    cfg = db.config()
+    made: list[dict] = []
+    if not cfg["publish"]["enabled"]:
+        return made
+    if not online():
+        db.log(con, "publish", "no internet; trying again next time", "warn")
+        return made
+    for platform in cfg["publish"]["platforms"]:
+        try:
+            if not _resting(con, "check", platform):
+                _settle(con, platform)
+            for _ in range(PER_RUN):
+                now = datetime.now(ZoneInfo(cfg["timezone"]))       # the one before may have taken long, or slept
+                if _resting(con, "post", platform):
+                    break
+                missed = _missed(con, cfg, platform, now)
+                slot = missed or _next_free(con, cfg, platform, now)
+                row = _next_video(con, platform) if slot else None
+                if not row:
+                    if missed:
+                        db.log(con, "publish", f"{platform} {missed:%H:%M}: no finished video ready", "warn")
+                    break
+                made.append(_hand_over(con, cfg, platform, dict(row), slot, now=bool(missed)))
+        except Exception as e:  # noqa: BLE001 - the other platforms go on
+            _note(con, "post", platform, f"{type(e).__name__}: {e}")
+    return made
+
+
+def _hand_over(con, cfg: dict, platform: str, render: dict, slot: datetime, now: bool) -> dict:
+    """Give one video to its service, for `slot` or for right now."""
+    key, started = (render["render_id"], platform), time.time()
+    with db.tx(con):
+        con.execute("INSERT INTO posts(render_id,platform,state,slot_at) VALUES(?,?,'pending',?) ON CONFLICT(render_id,platform) DO UPDATE SET "
+                    "state='pending',slot_at=excluded.slot_at,error=NULL,clicked_at=NULL,remote_url=NULL,posted_at=NULL", (*key, slot.timestamp()))
+    sent = False
+
+    def sending(where: str | None) -> None:
+        """Right before the request that can publish. On record first, should the power go."""
+        nonlocal sent
+        if (time.time() - started > 3600) if now else (slot.timestamp() - time.time() < 60):       # the computer slept
+            raise NotNow("the posting time passed during the upload")
+        with db.tx(con):
+            con.execute("UPDATE posts SET clicked_at=?, remote_url=? WHERE render_id=? AND platform=?", (time.time(), where, *key))
+        sent = True
+
+    try:
+        video = Path(render["path"])
+        with awake():
+            remote = _api(platform).publish(platform, video, render["caption"], None if now else slot, cover(video, render["duration"]), sending,
+                                            **cfg["publish"].get(platform, {}))
+        state, error, tries, user = "scheduled", None, 0, False
+    except Refused as e:                       # about this video: after three it goes last
+        state, error, tries, user = "failed", str(e), 1, False
+    except (NotNow, NeedsUser) as e:           # about the service
+        state, error, tries, user = "failed", str(e), 0, isinstance(e, NeedsUser)
+    except Exception as e:  # noqa: BLE001 - after the request it may be out: _settle finds out
+        state, error, tries, user = "pending" if sent else "failed", f"{type(e).__name__}: {e}", 0, False
+    with db.tx(con):
+        con.execute("UPDATE posts SET state=?, error=?, attempts=attempts+?, remote_url=? WHERE render_id=? AND platform=?" if state == "scheduled" else
+                    "UPDATE posts SET state=?, error=?, attempts=attempts+? WHERE render_id=? AND platform=?",
+                    (state, error, tries, *((remote,) if state == "scheduled" else ()), *key))
+        _finish(con, render["render_id"])
+        _note(con, "post", platform, f"{render['render_id']}: " + (f"handed over for {'now' if now else f'{slot:%d %b %H:%M}'}" if state == "scheduled" else error),
+              ok=state == "scheduled", user=user)
+    return {"platform": platform, "render": render["render_id"], "state": state, "error": error}
+
+
+def _settle(con, platform: str) -> None:
+    """What became of the videos handed over: those whose answer never came, and those whose time has come."""
+    api, now = _api(platform), time.time()
+    with db.tx(con):                           # the run lock is held: one without a request was cut off before it
+        con.execute("UPDATE posts SET state='failed', error='interrupted before it was sent' WHERE platform=? AND state='pending' AND clicked_at IS NULL", (platform,))
+    rows = con.execute("SELECT p.*, r.caption, r.bytes FROM posts p JOIN renders r USING(render_id) WHERE p.platform=? AND "
+                       "(p.state='pending' OR p.state='scheduled' AND p.slot_at<?) ORDER BY p.slot_at", (platform, now - LOOK_AFTER)).fetchall()
+    for r in rows:
+        key = (r["render_id"], platform)
+        try:
+            if r["state"] == "pending":
+                known = {k[0] for k in con.execute("SELECT remote_url FROM posts WHERE platform=? AND remote_url IS NOT NULL", (platform,))}
+                remote = api.find(r["remote_url"], r["bytes"]) if platform == "youtube" else api.find(platform, r["caption"], r["clicked_at"], known)
+                if not remote and now - r["clicked_at"] < 900:
+                    continue                   # it may still turn up
+                state, note = ("scheduled", remote) if remote else ("failed", "it never arrived")
+            else:
+                state, note = api.state(r["remote_url"])
+                if state == "scheduled":
+                    if now - r["slot_at"] > 6 * 3600:
+                        _note(con, "check", platform, f"{r['render_id']}: its time has passed, but it is not public")
+                    continue
+        except NeedsUser as e:
+            return _note(con, "check", platform, str(e), user=True)
+        except Exception as e:  # noqa: BLE001 - asked again
+            _note(con, "check", platform, f"{r['render_id']}: {type(e).__name__}: {e}")
+            if r["state"] == "pending" and now - r["clicked_at"] > 7 * 86400:
+                state, note = "gone", "no answer in a week"
+            else:
+                continue
+        with db.tx(con):
+            if state == "posted":
+                con.execute("UPDATE posts SET state='posted', posted_at=slot_at, remote_url=? WHERE render_id=? AND platform=?", (note, *key))
+            elif state == "scheduled":
+                con.execute("UPDATE posts SET state='scheduled', remote_url=?, error=NULL WHERE render_id=? AND platform=?", (note, *key))
+            elif r["state"] == "pending" and state == "failed":
+                con.execute("UPDATE posts SET state='failed', error=? WHERE render_id=? AND platform=?", (note, *key))
+            else:
+                con.execute("UPDATE posts SET state='unsure', posted_at=slot_at, error=? WHERE render_id=? AND platform=?", (note, *key))
+            _finish(con, r["render_id"])
+            _note(con, "check", platform, f"{r['render_id']}: {state} {note}", ok=state in ("posted", "scheduled") or r["state"] == "pending")
+
+
+def _finish(con, render_id: str) -> None:
+    """A video every platform is done with has done its work."""
+    if all(con.execute("SELECT 1 FROM posts WHERE render_id=? AND platform=? AND state IN ('scheduled','posted','claimed','unsure')",
+                       (render_id, p)).fetchone() for p in db.config()["publish"]["platforms"]):
+        con.execute("UPDATE renders SET state='posted', done_at=? WHERE render_id=? AND state='ready'", (time.time(), render_id))
+
+
+def _next_video(con, platform: str):
+    """The oldest finished video this platform does not have, whole and unchanged. One it refused three
+    times goes last. A repeat of what it showed lately is not used."""
+    import compose
+    import media
+    rows = con.execute("SELECT * FROM renders r WHERE state='ready' AND render_id NOT IN "
+                       f"(SELECT render_id FROM posts WHERE platform=? AND state IN {DONE_WITH}) ORDER BY EXISTS (SELECT 1 FROM posts p "
+                       "WHERE p.render_id=r.render_id AND p.platform=? AND p.attempts>=3), created_at", (platform, platform)).fetchall()
+    cool = time.time() - db.config()["library"]["audio_cooldown_days"] * 86400
+    shown = db.recitals(con, "r.render_id IN (SELECT render_id FROM posts WHERE platform=? AND state IN ('posted','unsure','scheduled') AND COALESCE(posted_at,slot_at)>=?)",
+                        (platform, cool))
+    for row in rows:
+        audio = con.execute("SELECT * FROM audio WHERE audio_id=?", (row["audio_id"],)).fetchone()
+        if audio and any(compose.same_recitation(dict(audio), c) for c in shown):
+            if not con.execute("SELECT 1 FROM posts WHERE render_id=? AND state<>'failed'", (row["render_id"],)).fetchone():
+                with db.tx(con):
+                    con.execute("UPDATE renders SET state='failed' WHERE render_id=?", (row["render_id"],))
+                    db.log(con, "publish", f"{row['render_id']}: the same recitation was just posted; not used")
+                Path(row["path"]).unlink(missing_ok=True)
+            continue
+        path = Path(row["path"])
+        try:
+            if row["sha256"] and path.stat().st_size == row["bytes"] and media.sha256(path) == row["sha256"]:
+                return row
+        except OSError:                        # missing, or not readable: the next one
+            pass
+        with db.tx(con):
+            con.execute("UPDATE renders SET state='failed' WHERE render_id=?", (row["render_id"],))
+            db.log(con, "publish", f"{row['render_id']}: missing MP4 or unverified checksum", "error")
+    return None
+
+
+def videos_wanted(con, cfg) -> int:
+    """How many to make so that every platform has a full buffer. One platform that is stuck must not
+    starve the others, nor pile up videos without end."""
+    ready = con.execute("SELECT COUNT(*) FROM renders WHERE state='ready'").fetchone()[0]
+    left = min((con.execute("SELECT COUNT(*) FROM renders WHERE state='ready' AND render_id NOT IN "
+                            f"(SELECT render_id FROM posts WHERE platform=? AND state IN {DONE_WITH})", (p,)).fetchone()[0]
+                for p in cfg["publish"]["platforms"]), default=ready)
+    return max(0, min(cfg["buffer_ready_posts"] - left, 4 * cfg["buffer_ready_posts"] - ready))
 
 
 @contextmanager
 def awake():
-    """Ask the computer not to go to sleep during a post. Refused or not available: go on without."""
+    """Ask the computer not to go to sleep during an upload. Refused or not available: go on without."""
     try:
         hold = subprocess.Popen(["systemd-inhibit", "--what=sleep", "--who=Quran flow", "--why=Posting a video", "sleep", "3600"],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -95,304 +365,16 @@ def awake():
             hold.wait()
 
 
-def online(platform: str) -> bool:
-    """The platform's site can be reached. Without this an outage would look like failing posts."""
-    try:
-        socket.create_connection((f"www.{platform}.com", 443), timeout=10).close()
-        return True
-    except OSError:
-        return False
-
-
-popups = False      # only the real program (run.py) turns them on: tests and tools stay silent
-
-
-def tell(con, platform: str, reason: str) -> None:
-    """A desktop notification, only for what the user must settle: a sign-in, a CAPTCHA, or a site that
-    keeps failing. It waits for its click in a unit of its own, as this run ends long before."""
-    shown = not popups
-    if popups:
-        unit = f"quran-flow-notice-{platform}"         # one per platform: while it waits, or its window is open, a second does not start
-        try:
-            shown = subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit], timeout=20).returncode == 0 or subprocess.run(
-                ["systemd-run", "--user", "--collect", "--quiet", f"--unit={unit}", sys.executable,
-                 str(Path(__file__).with_name("run.py")), "notice", platform, reason[:200]], capture_output=True, timeout=20).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            pass                        # no desktop session; `run.py status` shows it as well
-    if shown:
-        with db.tx(con):
-            db.log(con, "remind", platform)            # the next one in a day
-
-
-def notice(platform: str, reason: str) -> bool:
-    """Show the notification and wait. True when it was clicked."""
-    name = {"tiktok": "TikTok", "instagram": "Instagram", "youtube": "YouTube"}[platform]
-    shown = subprocess.run(["notify-send", "-a", "Quran flow", "-A", "default=Open", "-A", f"open=Open {name}", f"{name} posting has stopped",
-                            f"{html.escape(reason)}\nClick to open {name}. Posting goes on when you close that window."],
-                           capture_output=True, text=True)
-    return shown.stdout.strip() in ("default", "open")
-
-
-def guard(page, platform: str, label: str) -> None:
-    """Raise NeedsUser when the page asks for a sign-in or a verification."""
-    for attempt in range(3):
-        try:
-            asked = bool(SIGN_IN.search(page.url)) or any(
-                frame.locator(CHALLENGE).count() or frame.get_by_text(CHECK_TEXT).first.is_visible() for frame in page.frames)
-            break
-        except Exception as exc:                   # a frame that is just being replaced cannot be read
-            if attempt == 2:
-                raise (NeedsUser if sent else RuntimeError)(f"could not verify the {platform} page") from exc
-            time.sleep(1)
-    if asked:
-        shot = browser.shot(page, f"{platform}-challenge-{label}")
-        raise Challenge(f"{platform} asked for a sign-in or verification ({label}); screenshot {shot}")
-
-
-ACCOUNTS = db.DATA / "accounts.json"
-
-
-def signed_in_as(page, platform: str) -> set[str]:
-    """The account the open page belongs to; empty when the page does not say, more than one name
-    when it names others as well."""
-    try:
-        if platform == "youtube":
-            return set(re.findall(r"studio\.youtube\.com/channel/(UC[\w-]+)", page.url))
-        html = page.content().replace("&quot;", '"')
-        if platform == "instagram":
-            return {m[1] for m in re.finditer(r'"xdt_viewer"\s*:\s*\{\s*"user"\s*:\s*\{.{0,3000}?"username"\s*:\s*"([\w.]+)"', html, re.S)}
-        # a public page names its owner too, but the signed-in user first and under this key
-        if '"webapp.app-context"' in html:
-            own = re.search(r'"webapp\.app-context"(?:(?!"webapp\.).)*?"uniqueId"\s*:\s*"([\w.]+)"', html, re.S)
-            return {own[1]} if own else set()
-        return set(re.findall(r'"uniqueId"\s*:\s*"([\w.]+)"', html))
-    except Exception:  # noqa: BLE001 - a page that is just being replaced
-        return set()
-
-
-def own_account(page, platform: str, must: bool = False) -> None:
-    """Only one account per platform: after an expired sign-in someone may sign in with another.
-    Before an upload the page `must` say whose it is; lists are also read on pages that do not.
-    TikTok's is in the settings; the others' are the ones first seen (data/flow/accounts.json)."""
-    who = signed_in_as(page, platform)
-    for _ in range(5 if must else 0):
-        if len(who) == 1:
-            break
-        page.wait_for_timeout(2000)
-        who = signed_in_as(page, platform)
-    known = json.loads(ACCOUNTS.read_text(encoding="utf-8")) if ACCOUNTS.exists() else {}
-    mine = db.config()["tiktok_self"] if platform == "tiktok" else known.get(platform)
-    if len(who) != 1 and must:
-        raise RuntimeError(f"{platform} does not show which account is signed in")
-    if not who:
-        print(f"{platform} does not show which account is signed in; going on")
-    elif mine and mine.lower() not in {w.lower() for w in who}:
-        raise Challenge(f"{platform} is signed in as {', '.join(sorted(who))}, not {mine}: sign in with that one, or change it in "
-                        + ("config/flow.json (tiktok_self)" if platform == "tiktok" else str(ACCOUNTS)))
-    elif not mine and len(who) == 1:
-        tmp = ACCOUNTS.with_suffix(".tmp")
-        tmp.write_text(json.dumps({**known, platform: next(iter(who))}, indent=1), encoding="utf-8")
-        tmp.replace(ACCOUNTS)
-
-
-def _number(text: str) -> int:
-    n = float(re.sub(r"[^\d.]", "", text) or 0)
-    return round(n * {"K": 1e3, "M": 1e6}.get(text[-1].upper(), 1))
-
-
-def _open(page, platform: str, address: str) -> None:
-    page.goto(address, wait_until="domcontentloaded", timeout=90000)
-    page.wait_for_timeout(7000)
-    guard(page, platform, "list")
-
-
-def _youtube_row(page, url: str | None) -> str:
-    """What YouTube Studio's list says of this video; empty when it is not in it."""
-    channel, video = json.loads(ACCOUNTS.read_text(encoding="utf-8"))["youtube"], re.search(r"([\w-]{11})/?(?:[?&#].*)?$", url or "")
-    if not video:
-        raise RuntimeError("the video's address on YouTube is not known")
-    unread = []
-    for tab in ("short", "upload"):
-        try:
-            _open(page, "youtube", f"https://studio.youtube.com/channel/{channel}/videos/{tab}")
-        except NeedsUser:
-            raise
-        except Exception:  # noqa: BLE001 - the video may be in the other one
-            unread.append(tab)
-            continue
-        rows = page.locator("ytcp-video-row").all()
-        # a tab that did not load says nothing about the video; an empty one has words of its own
-        if not rows and not re.search(r"will show up here|No content", page.locator("body").inner_text()):
-            unread.append(tab)
-        for row in rows:
-            if video[1] in row.evaluate("row => row.outerHTML"):     # a link, or only the picture's address
-                return row.inner_text()
-    if unread:
-        raise RuntimeError(f"YouTube's list of videos did not load ({', '.join(unread)})")
-    return ""
-
-
-def listed(page, platform: str, caption: str, url: str | None = None) -> int | None:
-    """How far the account's own list of published videos counts this one: a new video raises the
-    number. None when the list cannot be read. (Seen on the real pages, 23 December 2026.) A post the
-    user makes by hand in the same minutes would count too: accepted, since nobody else posts there."""
-    if platform == "youtube":                          # its own row, by the video's id
-        return int(bool(re.search(r"^\s*Public\s*$", _youtube_row(page, url), re.M))) if url else None
-    known = json.loads(ACCOUNTS.read_text(encoding="utf-8")) if ACCOUNTS.exists() else {}
-    if platform == "instagram" and not known.get(platform):
-        return None
-    _open(page, platform, "https://www.tiktok.com/tiktokstudio/content" if platform == "tiktok" else
-          f"https://www.instagram.com/{known[platform]}/")
-    text = page.locator("body").inner_text()
-    n = re.search(r"^Posts\s+([\d.,]+[KM]?)\s*$" if platform == "tiktok" else r"^([\d.,]+[KM]?)\s+posts?\s*$", text, re.M)
-    if not n:
-        return None
-    title = " ".join(caption.split("\n")[0].split())    # a count like "1.2K" stands still: TikTok's list has the words too
-    return _number(n[1]) + (" ".join(text.split()).count(title) if platform == "tiktok" else 0)
-
-
-def clock(when: float) -> datetime:
-    """A posting time as the sites' own schedulers show it: the computer's time zone, in steps of five minutes."""
-    at = datetime.fromtimestamp(when).astimezone()
-    return at.replace(minute=at.minute - at.minute % 5, second=0, microsecond=0)
-
-
-def _offset(zone: str) -> int:
-    """Minutes from Greenwich in "(GMT-5", "(GMT+05:30" or "-0330"; plain "(GMT" is 0."""
-    m = re.search(r"([+-])(\d\d?):?(\d\d)?", zone)
-    return int(f"{m[1]}1") * (int(m[2]) * 60 + int(m[3] or 0)) if m else 0
-
-
-def _scrolled(page, read, enough) -> str:
-    """What `read` gives while the page is scrolled down, until `enough` is found in it."""
-    seen = ""
-    for _ in range(12):
-        seen += " " + " ".join(read().split())
-        if enough(seen):
-            break
-        page.mouse.move(680, 500)
-        page.mouse.wheel(0, 2500)
-        page.wait_for_timeout(1500)
-    return seen
-
-
-def found(page, platform: str, caption: str, at: datetime, url: str | None = None) -> str:
-    """What became of a video given to the site's own scheduler: "scheduled", "posted", or "" when neither
-    list has it. Raises when a list cannot be read. (Seen on the real pages, 24 December 2026.)"""
-    text, due = " ".join(caption.split()), datetime.now().astimezone() >= at
-    time_of_day = f"{int(f'{at:%I}')}:{at:%M %p}"
-    if platform == "youtube":
-        row = _youtube_row(page, url)
-        return next((state for word, state in (("Public", "posted"), ("Scheduled", "scheduled"))
-                     if re.search(rf"^\s*{word}\s*$", row, re.M)), "")
-    if platform == "tiktok":
-        _open(page, platform, "https://www.tiktok.com/tiktokstudio/content")
-        days = "|".join(f"{d:%b} {d.day}, (?:{d.year},? )?" for d in (at, at + timedelta(minutes=30)))      # or just after midnight
-        row = re.compile(re.escape(text) + rf" (?:{days})(\d+:\d\d [AP]M)( \(GMT[^)]*)?")
-        seen = _scrolled(page, page.locator("body").inner_text, row.search)
-        if not re.search(r"\bPosts [\d.,]+[KM]?\b", seen):
-            raise RuntimeError("TikTok's list of posts cannot be read")
-        # A time zone stands only behind the time of a post that is still to come.
-        rows = row.findall(seen)
-        # The site may name today's offset for a day after a clock change: the time of day is the one that counts.
-        ours = {_offset(f"{d:%z}") for d in (at, datetime.now().astimezone())}
-        if any(when == time_of_day and _offset(zone) in ours for when, zone in rows if zone):
-            return "scheduled"
-        return "posted" if due and any(not zone for _, zone in rows) else ""
-    if due:
-        _open(page, platform, f"https://www.instagram.com/{json.loads(ACCOUNTS.read_text(encoding='utf-8'))[platform]}/")
-        if not re.search(r"^[\d.,]+[KM]?\s+posts?\s*$", page.locator("body").inner_text(), re.M):
-            raise RuntimeError("the Instagram profile cannot be read")
-        pictures = lambda: " ".join(page.locator("main img[alt]").evaluate_all("all => all.slice(0, 40).map(i => i.alt)"))  # noqa: E731; an older one may have the same words
-        return "posted" if text in _scrolled(page, pictures, lambda seen: text in seen) else ""
-    _open(page, platform, "https://www.instagram.com/scheduled_content/")
-    for _ in range(3):                                 # a calendar, one week at a time
-        week = " ".join(page.locator("main").inner_text().split())
-        if "Schedule content" not in week:
-            raise RuntimeError("Instagram's scheduled posts cannot be read")
-        if f"{text} {time_of_day}" in week:
-            return "scheduled"
-        page.get_by_role("button", name="Next week").first.click(timeout=15000)
-        page.wait_for_timeout(5000)
-    return ""
-
-
-def before_posting(ctx, platform: str, caption: str) -> int:
-    """The list as it is now. A list that cannot be read could not confirm the post either: stop here."""
-    page = ctx.new_page()
-    for _ in range(3):
-        if (n := listed(page, platform, caption)) is not None:
-            page.close()
-            return n
-    browser.shot(page, f"{platform}-list-unreadable")
-    raise RuntimeError(f"the list of published videos on {platform} cannot be read")
-
-
-def confirm(ctx, platform: str, caption: str, before: int, url: str | None = None, seconds: int = 300,
-            at: datetime | None = None) -> str:
-    """After the final click: the screenshot of the list that now has the video. Only the list counts,
-    never a message, whose words may change or belong to something else. Looked at in a tab of its
-    own, so the page that posts is not disturbed."""
-    page, deadline = ctx.new_page(), time.monotonic() + seconds
-    while True:
-        try:
-            if at:
-                now = before + bool(found(page, platform, caption, at, url))
-            else:
-                now = listed(page, platform, caption, url)
-        except NeedsUser:
-            raise
-        except Exception:  # noqa: BLE001 - a page that did not load is looked at again
-            now = None
-        if now is not None and now > before:
-            return str(browser.shot(page, f"{platform}-{'scheduled' if at else 'posted'}"))
-        if time.monotonic() > deadline:
-            browser.shot(page, f"{platform}-not-listed")
-            raise NeedsUser(f"the final button was clicked, but the video is not in the list on {platform}")
-        page.wait_for_timeout(15000)
-
-
-def holds(editor, text: str) -> bool:
-    """The page's text box has exactly this text (line breaks and invisible marks aside)."""
-    plain = lambda s: "".join(c for c in s if unicodedata.category(c) != "Cf").split()
-    return plain(editor.inner_text()) == plain(text)
-
-
-def write(page, editor, text: str, escape: bool = False, tries: int = 3) -> None:
-    """Fill a platform's text box and read it back: TikTok's sometimes drops the hashtag line
-    (seen 22 December 2026). `escape` closes a suggestion list after each line."""
-    for _ in range(tries):
-        editor.click(timeout=15000)
-        page.keyboard.press("Control+A")
-        page.keyboard.press("Delete")
-        for i, line in enumerate(text.split("\n")):
-            if i:
-                page.keyboard.press("Shift+Enter")
-            if line:
-                page.keyboard.insert_text(line)
-            page.wait_for_timeout(400)
-            if escape:
-                page.keyboard.press("Escape")
-        page.wait_for_timeout(800)
-        if holds(editor, text):
-            return
-    raise RuntimeError("the page did not take the caption")
-
-
-def cover(video: Path, out: Path, duration: float) -> Path:
-    """The brightest, clearest of nine moments as a JPEG (brightness times contrast: a cross-fade
-    is bright but flat). The video opens on black, and every platform would otherwise take
-    that first frame as the cover."""
-    best, level = None, -1.0
+def cover(video: Path, duration: float) -> int:
+    """The brightest, clearest of nine moments, in milliseconds (brightness times contrast: a cross-fade
+    is bright but flat). The video opens on black, which would otherwise be its cover."""
+    best, level = 0, -1.0
     for t in np.linspace(0.12, 0.75, 9) * duration:
         raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{t:.2f}", "-i", str(video), "-frames:v", "1",
                               "-vf", "scale=64:64,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60).stdout
         gray = np.frombuffer(raw, np.uint8)
-        score = float(gray.mean() * gray.std()) if raw else -1.0
-        if score > level:
-            best, level = t, score
-    if best is None:
-        raise RuntimeError(f"no readable picture in {video.name}")
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-ss", f"{best:.2f}", "-i", str(video), "-frames:v", "1",
-                    "-q:v", "2", str(out)], check=True, timeout=60)
-    return out
+        if raw and (score := float(gray.mean() * gray.std())) > level:
+            best, level = round(t * 1000), score
+    if level < 0:
+        raise Refused(f"no readable picture in {video.name}")
+    return best

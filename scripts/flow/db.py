@@ -61,9 +61,9 @@ CREATE TABLE IF NOT EXISTS renders (
 CREATE UNIQUE INDEX IF NOT EXISTS renders_pair ON renders(audio_id, backgrounds);
 CREATE TABLE IF NOT EXISTS posts (
   render_id TEXT NOT NULL, platform TEXT NOT NULL,
-  state TEXT NOT NULL,                  -- draft | pending | scheduled | posted | failed | needs_user | claimed | unsure
+  state TEXT NOT NULL,                  -- pending | scheduled | posted | failed | unsure (posting.py)
   slot_at REAL, attempts INTEGER NOT NULL DEFAULT 0, posted_at REAL,
-  remote_url TEXT, error TEXT,
+  remote_url TEXT, error TEXT,          -- the service's id of the post; its address once it is public
   PRIMARY KEY (render_id, platform));
 CREATE TABLE IF NOT EXISTS review (
   item_id TEXT PRIMARY KEY, path TEXT NOT NULL, reason TEXT NOT NULL,
@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS heard (      -- sound fingerprints, kept when the aud
   kind TEXT NOT NULL,                   -- recitation | held
   prints BLOB NOT NULL, created_at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS heard_item ON heard(item_id);
-CREATE TABLE IF NOT EXISTS paused (     -- a platform that asked for the user: signed-in steps wait (run.py resume)
+CREATE TABLE IF NOT EXISTS paused (     -- TikTok asked for the user: the following list waits (run.py login)
   platform TEXT PRIMARY KEY, reason TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS usage (
   month TEXT NOT NULL, provider TEXT NOT NULL, used INTEGER NOT NULL,
@@ -151,8 +151,7 @@ ADDED = {
     "backgrounds": {"vibe": "TEXT",      # JSON: CLIP judgement (scenery, mood, embedding)
                     "judged": "INTEGER NOT NULL DEFAULT 0",
                     "width": "INTEGER", "height": "INTEGER"},
-    "posts": {"listed_before": "INTEGER",    # the account's list right before the final click; NULL: never clicked
-              "clicked_at": "REAL"},
+    "posts": {"clicked_at": "REAL"},     # when the request that can publish was sent; NULL: never
     "accounts": {"uid": "TEXT",          # TikTok's own id: stays when the handle changes or is not reported
                  "missing_at": "REAL",   # first complete following list without this account
                  "short_at": "REAL"},    # first poll whose list stopped before the known posts

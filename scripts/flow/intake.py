@@ -36,7 +36,6 @@ def sync_following(con) -> dict:
     list is read from the left panel instead: "See more" opens "Following accounts",
     which loads 25 more each time it is scrolled to its end (TikTok's scene-21 list)."""
     import browser
-    import posting
     me = db.config()["tiktok_self"]
     found: dict[str, str] = {}           # handle -> TikTok id
     hidden = set()
@@ -61,8 +60,7 @@ def sync_following(con) -> dict:
         page.on("response", on)
         page.goto(f"https://www.tiktok.com/@{me}", wait_until="domcontentloaded", timeout=90000)
         page.wait_for_timeout(3000)
-        posting.guard(page, "tiktok", "follow")
-        posting.own_account(page, "tiktok")          # the panel lists whom the signed-in account follows
+        browser.guard(page, me)          # the panel lists whom the signed-in account follows
         count_text = page.locator('[data-e2e="following-count"]').first.inner_text(timeout=30000)
         expected = _count(count_text)
         page.wait_for_timeout(4000)

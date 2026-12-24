@@ -300,69 +300,13 @@ class Splitting(unittest.TestCase):
 
 
 class Slots(unittest.TestCase):
-    def setUp(self):
-        import posting
-        patch = mock.patch.object(posting, "online", return_value=True)
-        patch.start()
-        self.addCleanup(patch.stop)
-
     CFG = {"timezone": "America/New_York", "publish": {"slots": {"tiktok": ["12:30", "20:30"]}}}
 
     def test_latest_due_slot_first(self):
-        now = datetime(2026, 12, 19, 21, 0, tzinfo=ZoneInfo("America/New_York"))
-        slots = run.due_slots(self.CFG, now, "tiktok")
-        self.assertEqual((slots[0].hour, slots[0].minute), (20, 30))
-
-    def test_a_missed_slot_is_made_up_once_unless_the_next_is_near(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        con = db.connect(Path(tmp.name) / "t.sqlite3")
-        self.ready(con, tmp.name)
-        cfg = {**db.config(), "timezone": "America/New_York"}
-        cfg["publish"] = {**cfg["publish"], "enabled": True, "platforms": ["tiktok"], "schedule_days": 0,
-                          "slots": {"tiktok": ["12:30", "20:00"]}, "missed_slot_grace_minutes": 120}
-        woke = datetime(2026, 12, 19, 18, 30, tzinfo=ZoneInfo("America/New_York"))   # 6 h after the slot, 1.5 h before the next
-        with mock.patch.object(run.db, "config", return_value=cfg), \
-                mock.patch.object(run, "datetime", wraps=datetime) as dt, \
-                mock.patch.object(run, "_post") as post:
-            dt.now.return_value = woke
-            self.assertEqual(run.step_publish(con), [])
-            post.assert_not_called()
-            post.side_effect = lambda c, platform, render, slot, dry: c.execute(
-                "INSERT INTO posts(render_id,platform,state,slot_at,posted_at) VALUES(?,?,'posted',?,?)",
-                (render["render_id"], platform, slot.timestamp(), slot.timestamp())) and {"state": "posted"}
-            for key in "abcd":
-                self.ready(con, tmp.name, key)
-            for day, hour, posts in ((20, 9, 1), (20, 10, 0), (20, 11, 0), (20, 13, 1), (27, 7, 1), (27, 8, 0)):
-                dt.now.return_value = datetime(2026, 12, day, hour, tzinfo=ZoneInfo("America/New_York"))
-                self.assertEqual(len(run.step_publish(con)), posts, (day, hour))
-
-    def test_uncertain_upload_blocks_the_next_slot_after_restart(self):
-        import post_tiktok
         import posting
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "flow.db"
-            con = db.connect(path)
-            self.ready(con, tmp)
-            cfg = db.config()
-            cfg["publish"].update(enabled=True, platforms=["tiktok"], schedule_days=0)
-            cfg["publish"]["slots"] = {"tiktok": ["12:30", "20:00"]}
-            now = datetime(2026, 12, 19, 12, 45, tzinfo=ZoneInfo(cfg["timezone"]))
-            with mock.patch.object(db, "config", return_value=cfg), mock.patch.object(run, "datetime", wraps=datetime) as dt, \
-                    mock.patch.object(posting, "cover"), \
-                    mock.patch.object(post_tiktok, "post", side_effect=KeyboardInterrupt) as upload:
-                dt.now.return_value = now
-                with self.assertRaises(KeyboardInterrupt):
-                    run.step_publish(con)
-                con.close()
-                con = db.connect(path)
-                self.assertEqual(con.execute("SELECT state FROM posts").fetchone()[0], "pending")
-                con.execute("UPDATE posts SET listed_before=7, clicked_at=?", (time.time(),))          # cut off after the final click
-                dt.now.return_value = now.replace(hour=20)
-                with mock.patch("browser.session"), mock.patch.object(posting, "own_account"), mock.patch.object(posting, "found", return_value=""):
-                    self.assertEqual(run.step_publish(con), [])
-                upload.assert_called_once()
-                con.close()
+        now = datetime(2026, 12, 19, 21, 0, tzinfo=ZoneInfo("America/New_York"))
+        slots = posting.due_slots(self.CFG, now, "tiktok")
+        self.assertEqual((slots[0].hour, slots[0].minute), (20, 30))
 
     def ready(self, con, tmp, key="r1"):
         import media
@@ -371,33 +315,6 @@ class Slots(unittest.TestCase):
         con.execute("INSERT INTO renders(render_id,audio_id,backgrounds,path,duration,caption,state,bytes,created_at,done_at,sha256) VALUES(?,?,'[]',?,30,'c','ready',8,0,NULL,?)",
                     (key, key, str(path), media.sha256(path)))
         return path
-
-    def test_corrupt_media_and_drafts_are_never_uploaded(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            con = db.connect(Path(tmp) / "db")
-            self.ready(con, tmp, "bad").write_bytes(b"modified")
-            self.ready(con, tmp, "missing").unlink()
-            self.ready(con, tmp, "draft")
-            con.execute("INSERT INTO posts(render_id,platform,state) VALUES('draft','tiktok','draft')")
-            self.assertIsNone(run._next_verified(con, "tiktok"))
-            self.assertEqual(con.execute("SELECT COUNT(*) FROM renders WHERE state='failed'").fetchone()[0], 2)
-            con.close()
-
-    def test_tick_does_not_ignore_dry_run(self):
-        with mock.patch.object(sys, "argv", ["run.py", "tick", "--dry-run"]), mock.patch("sys.stderr"), \
-                mock.patch.object(db, "connect") as connect, self.assertRaises(SystemExit):
-            run.main()
-        connect.assert_not_called()
-
-    def test_publishing_off_posts_nothing(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        con = db.connect(Path(tmp.name) / "t.sqlite3")
-        cfg = db.config()
-        cfg["publish"]["enabled"] = False
-        with mock.patch.object(run.db, "config", return_value=cfg), mock.patch.object(run, "_post") as post:
-            self.assertEqual(run.step_publish(con), [])
-            post.assert_not_called()
 
 
 class Pictures(unittest.TestCase):
@@ -1222,8 +1139,7 @@ class Unattended(unittest.TestCase):
         self.cfg["publish"].update(enabled=True, schedule_days=0, platforms=["tiktok", "instagram"], slots={"tiktok": ["12:00", "20:00"], "instagram": ["12:00", "20:00"]})
         self.day = datetime(2026, 12, 19, 12, 5, tzinfo=ZoneInfo(self.cfg["timezone"]))
         import posting
-        for patch in (mock.patch.object(db, "config", return_value=self.cfg), mock.patch.object(posting, "cover"),
-                      mock.patch.object(posting, "tell"), mock.patch.object(posting, "online", return_value=True)):
+        for patch in (mock.patch.object(db, "config", return_value=self.cfg), mock.patch.object(posting, "step_publish")):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -1231,73 +1147,12 @@ class Unattended(unittest.TestCase):
         Slots.ready(self, self.con, self.tmp.name, key)
         self.con.execute("UPDATE renders SET created_at=? WHERE render_id=?", (created, key))
 
-    def publish(self, at, **posters):
-        import post_instagram
-        import post_tiktok
-        ok = {"state": "posted"}
-        with mock.patch.object(run, "datetime", wraps=datetime) as dt, \
-                mock.patch.object(post_tiktok, "post", **posters.get("tiktok", {"return_value": ok})) as t, \
-                mock.patch.object(post_instagram, "post", **posters.get("instagram", {"return_value": ok})) as i:
-            dt.now.return_value = at
-            run.step_publish(self.con)
-            return t.call_count, i.call_count
-
-    def test_a_failure_before_the_final_click_is_tried_again_and_after_it_never(self):
-        import posting
-        self.ready("r1")
-        self.assertEqual(self.publish(self.day, tiktok={"side_effect": RuntimeError("no page")}), (1, 1))
-        self.assertEqual(self.con.execute("SELECT state FROM posts WHERE platform='tiktok'").fetchone()[0], "failed")
-        self.assertEqual(self.publish(self.day + timedelta(minutes=30)), (1, 0))                  # the same slot, only TikTok
-        self.assertEqual(self.con.execute("SELECT state FROM posts WHERE platform='tiktok'").fetchone()[0], "posted")
-        self.con.execute("UPDATE posts SET posted_at=posted_at-28800")                             # eight hours go by
-        self.ready("r2")
-        def clicked(*a, **k):
-            posting.sending(7)
-            raise RuntimeError("no answer")
-        self.publish(self.day.replace(hour=20), tiktok={"side_effect": clicked})
-        self.assertEqual(self.con.execute("SELECT state FROM posts WHERE platform='tiktok' AND render_id='r2'").fetchone()[0], "needs_user")
-        with mock.patch("browser.session"), mock.patch.object(posting, "own_account"), mock.patch.object(posting, "found", return_value=""):
-            self.assertEqual(self.publish(self.day.replace(hour=20, minute=35)), (0, 0))
-
-    def test_a_platform_whose_page_changed_stops_asking(self):
-        self.ready("r1")
-        self.ready("r2")
-        calls = sum(self.publish(self.day + timedelta(days=d, minutes=30 * n), tiktok={"side_effect": RuntimeError("no button")})[0]
-                    for d in range(5) for n in range(4))
-        self.assertEqual(calls, run.GIVE_UP_AFTER)
-
-    def test_no_internet_uses_up_nothing(self):
-        import posting
-        self.ready("r1")
-        posting.online.return_value = False
-        self.assertEqual(self.publish(self.day), (0, 0))
-        self.assertIsNone(self.con.execute("SELECT 1 FROM posts").fetchone())
-
-    def test_a_blocked_platform_does_not_starve_the_others(self):
-        import gc_flow
-        import posting
-        made = 0
-        counts = {"tiktok": 0, "instagram": 0}
-        with mock.patch.object(db, "DATA", Path(self.tmp.name) / "flow"), mock.patch.object(db, "ROOT", Path(self.tmp.name)), \
-                mock.patch("time.time") as clock:
-            for d in range(40):
-                for hour in (12, 20):
-                    now = self.day.replace(hour=hour) + timedelta(days=d)
-                    clock.return_value = now.timestamp()
-                    for _ in range(run.videos_wanted(self.con, self.cfg)):
-                        made += 1
-                        self.ready(f"v{made}", now.timestamp())
-                    self.assertLessEqual(self.con.execute("SELECT COUNT(*) FROM renders WHERE state='ready'").fetchone()[0], 24)
-                    t, i = self.publish(now, tiktok={"side_effect": posting.NeedsUser("captcha")})
-                    counts["instagram"] += i
-                    gc_flow.collect(self.con)
-        self.assertEqual(counts["instagram"], 80)
-
     def test_videos_made_before_posting_was_on_reach_every_platform(self):
         import gc_flow
         old = self.day.timestamp() - 20 * 86400
         self.ready("r1", old)
-        self.publish(self.day, instagram={"side_effect": RuntimeError("later")})
+        self.con.execute("INSERT INTO posts(render_id,platform,state,posted_at) VALUES('r1','tiktok','posted',?)", (time.time(),))
+        self.con.execute("INSERT INTO posts(render_id,platform,state) VALUES('r1','instagram','failed')")
         with mock.patch.object(db, "DATA", Path(self.tmp.name) / "flow"), mock.patch.object(db, "ROOT", Path(self.tmp.name)):
             gc_flow.collect(self.con)
         self.assertEqual(self.con.execute("SELECT state FROM renders").fetchone()[0], "ready")
@@ -1343,39 +1198,9 @@ class Unattended(unittest.TestCase):
 
     # What the second audit found (22 December 2026)
 
-    def test_a_video_that_failed_once_is_not_overtaken_for_ever(self):
-        self.ready("a", 1)
-        self.publish(self.day, tiktok={"side_effect": RuntimeError("hiccup")})
-        for n in range(6):
-            self.ready(f"later{n}", 2 + n)
-        self.publish(self.day + timedelta(minutes=30))
-        self.assertEqual(self.con.execute("SELECT state FROM posts WHERE render_id='a' AND platform='tiktok'").fetchone()[0], "posted")
-        self.ready("bad", 0)                                       # and one the platform never takes blocks nothing
-        self.con.execute("INSERT INTO posts(render_id,platform,state,attempts,slot_at) VALUES('bad','tiktok','failed',3,?)", (time.time(),))
-        self.assertNotEqual(run._next_verified(self.con, "tiktok")["render_id"], "bad")
-        self.con.execute("UPDATE posts SET slot_at=slot_at-90000 WHERE render_id='bad'")     # a day later it has its turn again
-        self.assertEqual(run._next_verified(self.con, "tiktok")["render_id"], "bad")
-
-    def test_a_paused_and_a_slow_platform_do_not_starve_the_third(self):
-        import gc_flow
-        self.cfg["publish"].update(platforms=["tiktok", "instagram", "youtube"])
-        self.con.execute("INSERT INTO paused VALUES('instagram','captcha',1)")
-        with mock.patch.object(db, "DATA", Path(self.tmp.name) / "flow"), mock.patch.object(db, "ROOT", Path(self.tmp.name)), \
-                mock.patch("time.time") as clock:
-            for n in range(120):
-                now = self.day.timestamp() + n * 43200
-                clock.return_value = now
-                for k in range(run.videos_wanted(self.con, self.cfg)):
-                    self.ready(f"v{n}-{k}", now)
-                for platform in ("tiktok", "youtube")[:1 + n % 2]:           # YouTube misses every other slot
-                    row = run._next_verified(self.con, platform)
-                    self.assertIsNotNone(row, f"{platform} has nothing to post on day {n / 2}")
-                    self.con.execute("INSERT INTO posts(render_id,platform,state,posted_at) VALUES(?,?,'posted',?)", (row["render_id"], platform, now))
-                gc_flow.collect(self.con)
-
     def test_an_incomplete_following_list_is_not_read_again_every_tick(self):
         self.con.execute("INSERT INTO events VALUES(?,'poll','info','x')", (time.time(),))
-        stub = {f"step_{n}": mock.DEFAULT for n in ("poll", "poll_new", "prescreen", "work", "judge", "reciters", "compose", "publish")}
+        stub = {f"step_{n}": mock.DEFAULT for n in ("poll", "poll_new", "prescreen", "work", "judge", "reciters", "compose")}
         partly = lambda con: db.log(con, "follow", "30 of 55 followed accounts read", "warn")  # noqa: E731
         with mock.patch.object(run, "step_follow", side_effect=partly) as follow, \
                 mock.patch.multiple(run, **stub), mock.patch("gc_flow.collect"):
@@ -1386,37 +1211,34 @@ class Unattended(unittest.TestCase):
             run.tick(self.con)
         self.assertEqual(follow.call_count, 2)
 
-    def test_a_challenge_stops_everything_signed_in_until_the_user_resumes(self):
+    def test_a_challenge_stops_everything_signed_in_until_the_user_has_been_there(self):
+        import browser
         import posting
-        self.ready("a")
-        self.ready("b")
         self.con.execute("INSERT INTO events VALUES(?,'poll','info','x')", (time.time(),))
-        stub = {f"step_{n}": mock.DEFAULT for n in ("poll", "poll_new", "prescreen", "work", "judge", "reciters", "compose", "publish")}
-        with mock.patch.object(run, "step_follow", side_effect=posting.Challenge("tiktok asked for a sign-in")) as follow, \
+        stub = {f"step_{n}": mock.DEFAULT for n in ("poll", "poll_new", "prescreen", "work", "judge", "reciters", "compose")}
+        with mock.patch.object(run, "step_follow", side_effect=browser.Challenge("TikTok asked for a sign-in")) as follow, \
                 mock.patch.multiple(run, **stub), mock.patch("gc_flow.collect"):
             run.tick(self.con)
+            self.assertIn("following", posting.trouble(self.con))
             self.con.execute("DELETE FROM events")
             run.tick(self.con)
-        follow.assert_called_once()
-        self.assertEqual(self.publish(self.day), (0, 1))
-        self.assertIn("goes on", run.resume(self.con, "tiktok", None))
-        self.assertEqual(self.publish(self.day), (1, 0))
+            follow.assert_called_once()
+            self.assertEqual(posting.step_publish.call_count, 2)               # posting does not need that sign-in
+            posting.looked_at(self.con, "following")
+            run.tick(self.con)
+        self.assertEqual(follow.call_count, 2)
 
-    def test_resume_asks_what_became_of_an_uncertain_upload(self):
-        self.ready("a")
-        self.con.execute("INSERT INTO posts(render_id,platform,state) VALUES('a','tiktok','needs_user')")
-        self.assertIn("may or may not", run.resume(self.con, "tiktok", None))
-        self.assertEqual(self.publish(self.day)[0], 0)
-        run.resume(self.con, "tiktok", "posted")
-        self.assertEqual(self.con.execute("SELECT state FROM posts WHERE platform='tiktok'").fetchone()[0], "posted")
-
-    def test_a_challenge_before_the_final_click_leaves_the_video_to_be_posted_later(self):
-        import posting
-        self.ready("a")
-        self.publish(self.day, tiktok={"side_effect": posting.Challenge("verify")})
-        self.assertEqual(self.publish(self.day + timedelta(minutes=30))[0], 0)
-        run.resume(self.con, "tiktok", None)
-        self.assertEqual(self.publish(self.day + timedelta(minutes=60))[0], 1)
+    def test_the_following_list_is_read_as_the_right_account_only(self):
+        import browser
+        page = mock.MagicMock(url="https://www.tiktok.com/@mine", frames=[])
+        for html, right in (('"webapp.app-context":{"user":{"uniqueId":"mine"}},"x":{"uniqueId":"other"}', True), ("", True),
+                            ('"webapp.app-context":{"user":{"uniqueId":"other"}},"x":{"uniqueId":"mine"}', False)):
+            page.content.return_value = html
+            if right:
+                browser.guard(page, "mine")
+            else:
+                with self.assertRaises(browser.Challenge):
+                    browser.guard(page, "mine")
 
     def account(self, handle, role="recitation", **more):
         cols = {"platform": "tiktok", "handle": handle, "source": "following", "added_at": 1, "role": role, "backfilled": 1, **more}
@@ -1513,11 +1335,6 @@ class Unattended(unittest.TestCase):
         self.assertEqual(compose.pick_audios(self.con, self.cfg | {"library": {"audio_cooldown_days": 30}}), [])
         db.forget_audio(self.con, "short")
         self.assertEqual(compose.pick_audios(self.con, self.cfg | {"library": {"audio_cooldown_days": 30}}), [])
-        Slots.ready(self, self.con, self.tmp.name, "r2")
-        self.con.execute("UPDATE renders SET audio_id='long' WHERE render_id='r2'")
-        self.cfg["publish"]["tiktok"] = {"skip_claimed": True}
-        self.assertIsNone(run._next_verified(self.con, "tiktok"))                   # claimed there before
-        self.assertIsNotNone(run._next_verified(self.con, "instagram"))
 
     def test_unfollowing_a_scenery_account_keeps_the_history_of_its_videos(self):
         import intake
@@ -1685,6 +1502,7 @@ class Unattended(unittest.TestCase):
         self.assertIsNone(self.con.execute("SELECT short_at FROM accounts").fetchone()[0])
 
     def test_one_recording_is_not_posted_twice_when_it_is_recognised_late(self):
+        import posting
         self.account("acc")
         self.audio("short", verses='["56:1"]')
         self.audio("long", verses='["56:1", "56:2"]')
@@ -1693,13 +1511,11 @@ class Unattended(unittest.TestCase):
             self.con.execute("UPDATE renders SET audio_id=?, created_at=? WHERE render_id=?", (key, time.time(), f"r-{key}"))
         self.con.execute("INSERT INTO posts(render_id,platform,state,posted_at) VALUES('r-short','tiktok','posted',?)", (time.time(),))
         self.con.execute("UPDATE renders SET created_at=1 WHERE render_id='r-short'")        # made long ago, posted now
-        self.assertEqual(run._next_verified(self.con, "tiktok")["render_id"], "r-long")      # nothing says they are one
+        self.assertEqual(posting._next_video(self.con, "tiktok")["render_id"], "r-long")      # nothing says they are one
         self.con.execute("UPDATE audio SET repeat_of='long' WHERE audio_id='short'")         # the fingerprints do
-        self.assertIsNone(run._next_verified(self.con, "tiktok", dry_run=True))
-        self.assertEqual(self.con.execute("SELECT state FROM renders WHERE render_id='r-long'").fetchone()[0], "ready")
-        self.assertIsNone(run._next_verified(self.con, "tiktok"))
+        self.assertIsNone(posting._next_video(self.con, "tiktok"))
         self.assertEqual(self.con.execute("SELECT state FROM renders WHERE render_id='r-long'").fetchone()[0], "failed")
-        self.assertEqual(run._next_verified(self.con, "instagram")["render_id"], "r-short")
+        self.assertEqual(posting._next_video(self.con, "instagram")["render_id"], "r-short")
 
     def test_a_rename_before_the_id_is_known_keeps_the_library(self):
         import intake

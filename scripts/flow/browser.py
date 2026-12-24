@@ -1,17 +1,19 @@
-"""The flow's own signed-in browser profile (TikTok, Instagram, YouTube).
+"""The flow's own signed-in browser profile, for reading who the user follows on TikTok.
 
-One Chrome profile under data/browser-profiles/flow holds the sessions. Only one
+One Chrome profile under data/browser-profiles/flow holds the session. Only one
 process may use it at a time (an exclusive lock), because Chrome corrupts a profile
 that two instances open. The window is a normal, visible Chrome: TikTok refuses
 headless Chrome, and the flow does not disguise automation. To stay off the
 user's screen, that ordinary Chrome runs on its own invisible X display (Xvfb,
 the system's, or one unpacked into .runtime/xvfb). `login` opens the sign-in
-pages on the real screen once so the user can sign in themself.
+page on the real screen once so the user can sign in themself. Nothing here solves a CAPTCHA
+or a verification: it stops and waits for the user.
 """
 from __future__ import annotations
 
 import fcntl
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -91,7 +93,10 @@ def session(headless: bool = False, wait: float = 600.0, visible: bool = False):
                     shot(ctx.pages[-1], "failed")
                 raise
             finally:
-                ctx.close()
+                try:
+                    ctx.close()
+                except Exception:  # noqa: BLE001 - it must not hide why the work stopped
+                    pass
     finally:
         os.close(fd)
 
@@ -101,20 +106,11 @@ def _real_display():
     yield None
 
 
-def signed_in(platform: str | None = None) -> dict:
-    """Which platforms the profile holds a session cookie for (names only, never values)."""
-    marks = {"tiktok": ("tiktok.com", "sessionid"), "instagram": ("instagram.com", "sessionid"),
-             "youtube": ("youtube.com", "LOGIN_INFO")}
-    if platform:
-        marks = {platform: marks[platform]}
+def signed_in() -> bool:
+    """The profile holds a TikTok session cookie (names only, never values)."""
     with session(headless=True, wait=5) as ctx:  # no navigation
-        cookies = ctx.cookies([f"https://www.{domain}/" for domain, _ in marks.values()])
-    now = time.time()
-    out = {}
-    for name, (domain, key) in marks.items():
-        out[name] = any(c["name"] == key and c["domain"].lstrip(".") in (domain, "www." + domain)
-                        and (c.get("expires", -1) in (-1, 0) or c["expires"] > now) for c in cookies)
-    return out
+        cookies = ctx.cookies(["https://www.tiktok.com/"])
+    return any(c["name"] == "sessionid" and (c.get("expires", -1) in (-1, 0) or c["expires"] > time.time()) for c in cookies)
 
 
 def shot(page, label: str) -> Path:
@@ -127,19 +123,38 @@ def shot(page, label: str) -> Path:
     return path
 
 
-LOGIN_URLS = {
-    "tiktok": "https://www.tiktok.com/login",
-    "instagram": "https://www.instagram.com/",
-    "youtube": "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://studio.youtube.com",
-}
+CHALLENGE = '[id*="captcha" i]:visible, [class*="captcha" i]:visible, iframe[src*="captcha" i]:visible'
+CHECK_TEXT = re.compile(r"Drag the puzzle|verify to continue|verify you are human|Verify it.s you|We suspect automated behavior", re.I)
 
 
-def login(platform: str | None = None, wait: float = 0) -> None:
+class Challenge(RuntimeError):
+    """TikTok wants the user to sign in or prove it: nothing signed in runs until then."""
+
+
+def guard(page, me: str) -> None:
+    """Raise Challenge when the page asks for a sign-in or a verification, or belongs to another account."""
+    for attempt in range(3):
+        try:
+            asked = "/login" in page.url or any(
+                frame.locator(CHALLENGE).count() or frame.get_by_text(CHECK_TEXT).first.is_visible() for frame in page.frames)
+            break
+        except Exception as exc:  # noqa: BLE001 - a frame that is just being replaced cannot be read
+            if attempt == 2:
+                raise RuntimeError("could not verify the TikTok page") from exc
+            time.sleep(1)
+    if asked:
+        raise Challenge(f"TikTok asked for a sign-in or verification; screenshot {shot(page, 'tiktok-challenge')}")
+    # a public page names its owner too, but the signed-in user first and under this key
+    own = re.search(r'"webapp\.app-context"(?:(?!"webapp\.).)*?"uniqueId"\s*:\s*"([\w.]+)"', page.content().replace("&quot;", '"'), re.S)
+    if own and own[1].lower() != me.lower():
+        raise Challenge(f"TikTok is signed in as {own[1]}, not {me}: sign in with that one, or change tiktok_self in the settings")
+
+
+def login(wait: float = 0) -> None:
     """Open the flow profile in a plain Chrome on the user's screen so they can sign in.
 
     Plain on purpose: a Chrome started by Playwright carries automation switches, and
-    Google and Instagram refuse sign-ins from it (endless CAPTCHAs, "this browser may
-    not be secure"). Nothing drives this window; the user signs in like in any Chrome,
+    sites refuse sign-ins from it. Nothing drives this window; the user signs in like in any Chrome,
     and the sessions it saves are what the flow uses afterwards. The profile lock is
     held until the window is closed, so the flow never opens the profile at the same time."""
     LOCK.parent.mkdir(parents=True, exist_ok=True)
@@ -158,10 +173,9 @@ def login(platform: str | None = None, wait: float = 0) -> None:
         chrome = next((c for c in CHROME if Path(c).exists()), None)
         if not chrome:
             raise FileNotFoundError("Google Chrome is not installed: see docs/setup.md")
-        print("Sign in on each tab, then close the Chrome window.", flush=True)
-        # basic password store: the same cookie key the flow's Playwright Chrome uses, so both read the sessions
-        urls = [LOGIN_URLS[platform]] if platform else list(LOGIN_URLS.values())
+        print("Sign in to TikTok, then close the Chrome window.", flush=True)
+        # basic password store: the same cookie key the flow's Playwright Chrome uses, so both read the session
         subprocess.run([chrome, f"--user-data-dir={PROFILE}", "--password-store=basic", "--no-first-run",
-                        "--new-window", *urls], check=True)
+                        "--new-window", "https://www.tiktok.com/login"], check=True)
     finally:
         os.close(fd)
