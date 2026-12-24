@@ -41,9 +41,7 @@
   },
   "comments": {
     "enabled": false,
-    "provider": "rapidapi-tiktok-scraper7",
-    "monthly_cap": 250,
-    "only_when_reciter_unknown": true
+    "monthly_cap": 250
   },
   "stock": {
     "pexels": false,

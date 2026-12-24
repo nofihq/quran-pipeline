@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import re
-import os
 import shutil
 import subprocess
 import time
@@ -595,7 +594,3 @@ def refetch(con, audio_id: str, why: str) -> None:
         db.log(con, "library", f"{audio_id[:12]} {why}; its post is sorted again", "warn")
     path.unlink(missing_ok=True)
     shutil.rmtree(a["job_dir"], ignore_errors=True)
-
-
-def media_size(path: Path) -> int:
-    return os.path.getsize(path) if path.exists() else 0

@@ -143,7 +143,6 @@ made without it; they just have no reciter name.
 | `enabled` | false | Turns it on. |
 | `monthly_cap` | 250 | It stops here each month, below the free plan's 300. |
 
-`provider` and `only_when_reciter_unknown` describe how it works and change nothing.
 Choose the free plan at RapidAPI: this project cannot see which plan you are on.
 
 ### Google AI Studio
