@@ -239,6 +239,7 @@ class Posting(unittest.TestCase):
         self.run_until(1.5 * 86400)
         self.assertEqual(posting.trouble(self.con), {})
         self.run_until(86400)
+        posting.looked_at(self.con, "youtube")             # another matter
         self.assertEqual(set(posting.trouble(self.con)), {"videos"})
         posting.looked_at(self.con, "videos")
         self.assertEqual(posting.trouble(self.con), {})
@@ -252,6 +253,40 @@ class Posting(unittest.TestCase):
         self.assertLessEqual(max(tries) - min(tries), 1)
         self.assertGreater(posting.videos_wanted(self.con, self.cfg), 0)
 
+    def test_refused_videos_never_fill_the_store_for_good(self):
+        self.cfg["publish"]["platforms"] = ["tiktok"]
+        self.service.fail = lambda platform: "refused"
+        for _ in range(60):
+            self.ready(posting.videos_wanted(self.con, self.cfg))
+            self.run_until(86400)
+            gc_flow.collect(self.con)
+        self.service.fail = lambda platform: None
+        for _ in range(3):
+            self.ready(posting.videos_wanted(self.con, self.cfg))
+            self.run_until(86400)
+        self.assertGreaterEqual(len(self.rows("state IN ('scheduled','posted')")), 6)
+
+    def test_uploads_found_again_count_as_having_worked(self):
+        self.cfg["publish"]["platforms"] = ["youtube"]
+        self.ready(8)
+        self.service.fail = lambda platform: "lost after"
+        self.run_until(5 * 86400)
+        self.assertEqual((posting.trouble(self.con), self.twice()), ({}, 0))
+
+    def test_a_service_that_never_answers_about_a_video_is_not_asked_for_ever(self):
+        self.cfg["publish"].update(platforms=["tiktok"], schedule_days=1)
+        self.ready()
+        with mock.patch.object(self.service, "state", side_effect=RuntimeError("cannot say")):
+            self.run_until(10 * 86400)
+        self.assertEqual(self.rows()[0]["state"], "unsure")
+
+    def test_a_notification_that_could_not_be_shown_is_tried_again(self):
+        for code, left in ((1, 0), (0, 1)):
+            db.log(self.con, "remind", "buffer")
+            with mock.patch.object(subprocess, "run", return_value=mock.Mock(returncode=code, stdout="")):
+                self.assertFalse(posting.notice(self.con, "buffer", "why"))
+            self.assertEqual(self.con.execute("SELECT COUNT(*) FROM events WHERE step='remind'").fetchone()[0], left)
+
     def test_an_upload_nobody_can_tell_about_is_never_sent_again(self):
         self.cfg["publish"]["platforms"] = ["youtube"]
         self.ready()
@@ -262,8 +297,13 @@ class Posting(unittest.TestCase):
 
     def test_an_uploads_address_never_reaches_the_log(self):
         self.ready()
-        with mock.patch.object(self.service, "publish", side_effect=requests.ConnectionError("url: /upload?upload_id=SECRET")):
-            made = posting.step_publish(self.con)
+        made = []
+        for e in (requests.ConnectionError("url: /upload?upload_id=SECRET"), RuntimeError("PUT /upload?x=1&upload_id=SECRET no"),
+                  remote.Refused("at https://up.load/?id=SECRET, sorry")):
+            self.con.execute("DELETE FROM events")
+            with mock.patch.object(self.service, "publish", side_effect=e):
+                made += posting.step_publish(self.con)
+        self.assertIn("sorry", json.dumps(made))
         self.assertNotIn("SECRET", json.dumps([made, self.rows(), [tuple(r) for r in self.con.execute("SELECT * FROM events")]]))
 
     def test_damaged_missing_and_unreadable_files_are_passed_over(self):
@@ -383,7 +423,7 @@ class Services(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         remote.save("buffer", {"key": "k", "org": "o", "accounts": {"tiktok": {"id": "s1", "name": "me"}}})
-        remote.save("youtube", {"client_id": "i", "client_secret": "s", "refresh_token": "r", "channel": "UC1"})
+        remote.save("youtube", {"client_id": "i", "client_secret": "s", "refresh_token": "r", "accounts": {"youtube": {"id": "UC1", "name": "T"}}})
         self.sent = []
         self.at = datetime(2026, 12, 28, 15, 0, tzinfo=timezone(timedelta(hours=-5)))
 
@@ -459,7 +499,7 @@ class Services(unittest.TestCase):
         with mock.patch.object(requests, "post", side_effect=ask(self.account(name="new"))):
             buffer_api.connect("")
         self.assertEqual((remote.keys("buffer")["key"], remote.keys("buffer")["accounts"]), ("k", {"tiktok": {"id": "s1", "name": "new"}}))
-        for found in ((self.account(), self.account(serviceId="s2")), ()):
+        for found in ((self.account(), self.account(serviceId="s2")), (), (self.account(serviceId="s2"),)):
             with mock.patch.object(requests, "post", side_effect=ask(*found)), self.assertRaises(remote.NeedsUser):
                 buffer_api.connect("k2")
         self.assertEqual(remote.keys("buffer")["key"], "k")
@@ -509,8 +549,9 @@ class Services(unittest.TestCase):
                                ({"privacyStatus": "private", "uploadStatus": "rejected", "rejectionReason": "duplicate"}, "failed")):
             with mock.patch.object(youtube_api, "_token", return_value="t"), mock.patch.object(requests, "get", return_value=Answer(body={"items": [{"status": status}]})):
                 self.assertEqual(youtube_api.state("vid")[0], wanted)
-        with mock.patch.object(youtube_api, "_token", return_value="t"), mock.patch.object(requests, "get", return_value=Answer(body={"items": []})):
-            self.assertEqual(youtube_api.state("vid")[0], "gone")
+        for missing in (Answer(body={"items": []}), Answer(404)):
+            with mock.patch.object(youtube_api, "_token", return_value="t"), mock.patch.object(requests, "get", return_value=missing):
+                self.assertEqual(youtube_api.state("vid")[0], "gone")
         for answer, wanted in ((Answer(200, {"id": "vid"}), "vid"), (Answer(308), None)):
             with mock.patch.object(youtube_api, "_token", return_value="t"), mock.patch.object(requests, "put", return_value=answer):
                 self.assertEqual(youtube_api.find("u", 8), wanted)

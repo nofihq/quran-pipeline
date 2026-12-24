@@ -72,16 +72,9 @@ def connect(client_file: Path | None = None) -> dict:
                         headers={"Authorization": f"Bearer {body['access_token']}"}).json().get("items") or []
     if len(mine) != 1:
         raise NeedsUser("this Google account has no YouTube channel, or the YouTube API is not turned on in the project")
-    try:
-        before = keys("youtube")["channel"]
-    except NeedsUser:
-        before = mine[0]["id"]
-    if before != mine[0]["id"]:
-        raise NeedsUser(f"this is another channel ({mine[0]['snippet']['title']}) than the one videos went to before. "
-                        "Choose that one; to really change it, first take \"youtube\" out of data/flow/keys.json")
     save("youtube", {"client_id": client["client_id"], "client_secret": client["client_secret"],
-                     "refresh_token": body["refresh_token"], "channel": mine[0]["id"]})
-    return {"id": mine[0]["id"], "name": mine[0]["snippet"]["title"]}
+                     "refresh_token": body["refresh_token"], "accounts": {"youtube": (account := {"id": mine[0]["id"], "name": mine[0]["snippet"]["title"]})}})
+    return account
 
 
 def _token() -> str:
@@ -100,7 +93,7 @@ def _refused(r) -> Exception:
         e = r.json()["error"]
         why, text = {x.get("reason") for x in e.get("errors") or []}, e.get("message", "")
     except (ValueError, KeyError, TypeError, AttributeError):
-        why, text = set(), r.text
+        why, text = set(), ""
     text = f"YouTube: {r.status_code} {', '.join(sorted(filter(None, why)))} {text[:200]}"
     if why & LIMITS or r.status_code == 429 or r.status_code >= 500:
         return NotNow(text)
@@ -139,6 +132,8 @@ def state(video_id: str) -> tuple[str, str]:
     """("scheduled" | "posted" | "failed" | "gone", the video's address or what went wrong)."""
     r = requests.get(f"{API}/videos", params={"part": "status", "id": video_id}, timeout=60,
                      headers={"Authorization": f"Bearer {_token()}"})
+    if r.status_code == 404:
+        return "gone", "it is no longer on the channel"
     if r.status_code != 200:
         raise _refused(r)
     items = r.json().get("items") or []
@@ -159,4 +154,6 @@ def find(upload: str, size: int) -> str | None:
         return r.json()["id"]
     if r.status_code == 308:               # "resume incomplete": the only answer that says so
         return None
+    if r.status_code == 429:
+        raise NotNow("YouTube's request limit is reached")
     raise RuntimeError(f"YouTube cannot say yet what became of the upload ({r.status_code})")

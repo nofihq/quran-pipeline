@@ -403,7 +403,7 @@ def main() -> None:
     if a.cmd == "notice":                 # started by posting.remind
         import browser
         what = a.args[0]
-        while posting.notice(what, " ".join(a.args[1:])):
+        while posting.notice(con, what, " ".join(a.args[1:])):
             try:
                 if what == "following":
                     browser.login(wait=1800)

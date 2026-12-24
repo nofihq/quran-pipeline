@@ -15,6 +15,7 @@ from __future__ import annotations
 import html
 import importlib
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -45,8 +46,10 @@ def _api(platform: str):
 
 
 def _said(e: Exception) -> str:
-    """An error in words. A network error's own words hold the address, and an upload's address is a key."""
-    return type(e).__name__ if isinstance(e, requests.RequestException) else f"{type(e).__name__}: {e}"
+    """An error in words, without addresses: an upload's address is a key."""
+    if isinstance(e, requests.RequestException):
+        return type(e).__name__
+    return re.sub(r"\S*(://|upload_id=)\S*", "(address)", str(e) if isinstance(e, (Refused, NotNow, NeedsUser)) else f"{type(e).__name__}: {e}")
 
 
 # ---- how it is going: one event per try, kind is "post" (handing over) or "check" (asking)
@@ -78,7 +81,7 @@ def trouble(con) -> dict[str, str]:
                 if bad and (bad[-1][1].startswith("needs you: ") or len(bad) >= 3 and bad[-1][0] - bad[0][0] > STUCK_AFTER):
                     out.setdefault(SERVICE[platform], f"{platform}: {bad[-1][1].removeprefix('needs you: ')}")
         first, last = con.execute("SELECT MIN(at), MAX(at) FROM events WHERE step='publish' AND message LIKE '%no finished video ready' AND at>"
-                                  "COALESCE((SELECT MAX(at) FROM events WHERE step LIKE 'post-%' AND level='info'),0)").fetchone()
+                                  "COALESCE((SELECT MAX(at) FROM events WHERE step LIKE 'post-%' AND level='info' AND (message LIKE '%: handed over %' OR step='post-any')),0)").fetchone()
         if first and last - first > STUCK_AFTER:
             out["videos"] = "there has been no new video to post for two days"
     return out
@@ -125,11 +128,14 @@ def remind(con) -> None:
             db.log(con, "remind", what)
 
 
-def notice(what: str, reason: str) -> bool:
-    """Show the notification and wait. True when it was clicked."""
+def notice(con, what: str, reason: str) -> bool:
+    """Show the notification and wait. True when it was clicked. One that could not be shown is tried again."""
     title, help_ = NOTICE[what]
     shown = subprocess.run(["notify-send", "-a", "Quran flow", "-A", "default=Open", "-A", "open=Open", title, f"{html.escape(reason)}\n{help_}"],
                            capture_output=True, text=True)
+    if shown.returncode:
+        with db.tx(con):
+            con.execute("DELETE FROM events WHERE step='remind' AND message=? AND at>?", (what, time.time() - 86400))
     return shown.stdout.strip() in ("default", "open")
 
 
@@ -253,9 +259,9 @@ def _hand_over(con, cfg: dict, platform: str, render: dict, slot: datetime, now:
                                             **cfg["publish"].get(platform, {}))
         state, error, tries, user = "scheduled", None, 0, False
     except Refused as e:                       # about this video: after three it goes last
-        state, error, tries, user = "failed", str(e), 1, False
+        state, error, tries, user = "failed", _said(e), 1, False
     except (NotNow, NeedsUser) as e:           # about the service
-        state, error, tries, user = "failed", str(e), 0, isinstance(e, NeedsUser)
+        state, error, tries, user = "failed", _said(e), 0, isinstance(e, NeedsUser)
     except Exception as e:  # noqa: BLE001 - after the request it may be out: _settle finds out
         state, error, tries, user = "pending" if sent else "failed", _said(e), 0, False
     with db.tx(con):
@@ -294,12 +300,12 @@ def _settle(con, platform: str) -> None:
                         _note(con, "check", platform, f"{r['render_id']}: its time has passed, but it is not public")
                     continue
         except NeedsUser as e:
-            return _note(con, "check", platform, str(e), user=True)
+            return _note(con, "check", platform, _said(e), user=True)
         except NotNow as e:                    # no use asking about the others
-            return _note(con, "check", platform, str(e))
+            return _note(con, "check", platform, _said(e))
         except Exception as e:  # noqa: BLE001 - asked again
             _note(con, "check", platform, f"{r['render_id']}: {_said(e)}")
-            if r["state"] == "pending" and now - r["clicked_at"] > 7 * 86400:
+            if now - max(r["clicked_at"] or 0, r["slot_at"]) > 7 * 86400:
                 state, note = "gone", "no answer in a week"
             else:
                 continue
@@ -313,7 +319,9 @@ def _settle(con, platform: str) -> None:
             else:
                 con.execute("UPDATE posts SET state='unsure', posted_at=slot_at, error=? WHERE render_id=? AND platform=?", (note, *key))
             _finish(con, r["render_id"])
-            _note(con, "check", platform, f"{r['render_id']}: {state} {note}", ok=state in ("posted", "scheduled") or r["state"] == "pending" and state == "failed")
+            _note(con, "check", platform, f"{r['render_id']}: {state}" + ("" if state in ("posted", "scheduled") else f" {note}"), ok=state in ("posted", "scheduled") or r["state"] == "pending" and state == "failed")
+            if r["state"] == "pending" and state == "scheduled":
+                _note(con, "post", platform, f"{r['render_id']}: handed over after all", ok=True)
 
 
 def _finish(con, render_id: str) -> None:

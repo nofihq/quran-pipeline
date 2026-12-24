@@ -149,7 +149,7 @@ def state(post_id: str) -> tuple[str, str]:
 
 def find(platform: str, asset: str, caption: str, since: float, known: set[str]) -> str | None:
     """The post made by a request whose answer never came: the one with the file uploaded for it."""
-    start = datetime.fromtimestamp(since, timezone.utc) - timedelta(minutes=10)          # the two clocks may differ
+    start = datetime.fromtimestamp(since, timezone.utc) - timedelta(days=1)              # the two clocks may differ
     got = _ask(RECENT, {"org": keys("buffer")["org"], "channel": channel(platform)["id"],
                         "since": start.strftime("%Y-%m-%dT%H:%M:%S.000Z")})["posts"]
     posts = [e["node"] for e in got["edges"]]
