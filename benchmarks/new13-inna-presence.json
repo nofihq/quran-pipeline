@@ -1,0 +1,18 @@
+{
+  "kind": "reviewed_word_presence_order",
+  "sourcePath": "incoming/evaluation/stress_2026_09_11_active25/media/v24044gl0000cviknefog65s1vugc4kg.mp4",
+  "sourceMediaSha256": "dfe38ebf79f1b246670ba07ce9c3598c01691ffcb79a8c218b453e4480b7816e",
+  "analysisPcmSha256": "fe91839ca5721dec4327ae83a272a60938a933aedf4acf7717240f749c962f7d",
+  "analysisSamples": 739695,
+  "reviewDate": "2026-11-29",
+  "reviewMethod": "User listened to the retained original-source excerpt and reported a separate in-na between ha-keem and al-la-dhee-na.",
+  "listeningExcerpt": {
+    "path": "output/evidence/new13-interayah-caption-check-20261129-v1/original-verse-transition.mp4",
+    "sha256": "440275407ab803e56598d3cccf4fc6d4f7db43304f1355a4ef387fab02475057",
+    "sourcePlayerCutSeconds": [6.4, 12.0]
+  },
+  "canonicalOrder": ["8:71:12", "8:72:0", "8:72:1"],
+  "targetCanonicalId": "8:72:0",
+  "targetWord": "إِنَّ",
+  "scope": "Reviewed presence and relative lexical order only. Excerpt bounds identify the listening clip. No word times, occurrence count, cue boundary, or release decision is asserted. Evaluation only."
+}

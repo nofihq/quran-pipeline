@@ -1,0 +1,124 @@
+{
+ "name": "v2_minimal_creator",
+ "description": "Minimal centred bilingual block matched to the user's two reference screenshots (Omar, An-Nur 31; Yasser Al-Dosari, Al-Mu'minun) and followed accounts: Uthmani KFGQPC Arabic in ornate brackets over one line of Times-style serif English (Liberation Serif), block centred at 0.50 of frame height, sizes calibrated so the reference lines render at their measured fraction of frame width. English stays on one line; a second, balanced line only when a card cannot be split without losing its English. Creator visuals are a style reference, never subtitle truth.",
+ "resolution": {
+  "width": 1080,
+  "height": 1920
+ },
+ "arabic": {
+  "font": "KFGQPC HAFS Uthmanic Script",
+  "font_file": "KFGQPC-Hafs-Tanzil-1.001.otf",
+  "font_size": 49.5,
+  "alignment": 8,
+  "margin_left": 205,
+  "margin_right": 205,
+  "outline": 0.85,
+  "shadow": 0,
+  "blur": 2.25,
+  "outline_colour": "&H90000000",
+  "back_colour": "&H00000000"
+ },
+ "english": {
+  "font": "Liberation Serif",
+  "font_file": "LiberationSerif-Regular.ttf",
+  "font_size": 31,
+  "bold": 0,
+  "alignment": 8,
+  "margin_left": 205,
+  "margin_right": 205,
+  "outline": 0.85,
+  "shadow": 0,
+  "blur": 2.25,
+  "outline_colour": "&H90000000",
+  "back_colour": "&H00000000"
+ },
+ "transition": {
+  "fade_in_ms": 250,
+  "fade_out_ms": 250,
+  "cross_fade_ms": 200,
+  "anchor": "aligned_speech"
+ },
+ "ornate_brackets": {
+  "enabled": true,
+  "open": "﴿",
+  "close": "﴾"
+ },
+ "ayah_marker": {
+  "enabled": true,
+  "font": "quran_common",
+  "pua_base": "0xE900",
+  "pua_max": "0xEA1C",
+  "unicode_fallback": {
+   "font": "Amiri Quran",
+   "font_size": 84
+  },
+  "scale": 0.46,
+  "optical_normalization": {
+   "reference_glyph_height_units": 1179,
+   "glyph_height_ranges": [
+    {
+     "from": 1,
+     "to": 7,
+     "height_units": 884
+    },
+    {
+     "from": 8,
+     "to": 87,
+     "height_units": 1179
+    },
+    {
+     "from": 88,
+     "to": 92,
+     "height_units": 982
+    },
+    {
+     "from": 93,
+     "to": 97,
+     "height_units": 1179
+    },
+    {
+     "from": 98,
+     "to": 99,
+     "height_units": 982
+    },
+    {
+     "from": 100,
+     "to": 285,
+     "height_units": 1179
+    }
+   ]
+  },
+  "target_visible_height_of_font": 0.59,
+  "_comment_height": "Visible marker height as a fraction of the Arabic font size: 0.59 equals the ornate brackets and the letter bodies (measured 52 px of ink at font size 88), so the marker reads as the same size as the text."
+ },
+ "layout": {
+  "block_center": 0.5,
+  "line_gap": 8,
+  "max_arabic_rendered_lines": 1,
+  "max_english_rendered_lines": 2,
+  "target_chunk_seconds": 5.5,
+  "soft_max_chunk_seconds": 8.0,
+  "minimum_readable_seconds": 1.4,
+  "repeat_mode": "reshow",
+  "glyph_bounds": {
+   "left": 205,
+   "right": 875,
+   "top": 560,
+   "bottom": 1360
+  },
+  "preferred_english_lines": 1
+ },
+ "evidence": {
+  "source": "evaluation/creator_layout.py over 62 cards of 11 minimal-family videos (sunkissedsakura, swansrbeauty, Omar, 7700575643402095890) plus the user's two reference screenshots",
+  "one_english_line_share": 0.68,
+  "english_line_width_fraction": {
+   "p50": 0.395,
+   "p90": 0.602,
+   "max": 0.735
+  },
+  "arabic_to_english_width_ratio_p50": 0.548,
+  "card_seconds_p50": 3.0,
+  "calibration": "Measured on sunkissedsakura-72534 (38:44): their English line 'an excellent servant. Indeed, he was turning back to [Allah].' spans 0.63 of frame width and their bracketed Arabic 0.20; On the 1080x1920 portrait canvas (the creators' shape), Liberation Serif (Times-metric, matches their letterforms) at 31 and KFGQPC at 49.5 reproduce both within 2%. English line limited to 0.62 of width (creator p90).",
+  "canvas": "Portrait 1080x1920, chosen by the user on 2026-12-11 to match the creator videos (9:16). All widths are fractions of the portrait frame width, as measured."
+ }
+}

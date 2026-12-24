@@ -1,0 +1,1088 @@
+{
+  "reciters": [
+    {
+      "name": "Abdul Rahman Mossad",
+      "arabic_name": "عبدالرحمن مسعد",
+      "quran_com_id": 13,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "slow",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Abdul Rahman Mossad",
+        "Mossad",
+        "مسعد",
+        "عبدالرحمن مسعد"
+      ]
+    },
+    {
+      "name": "Youssef Al Soqier",
+      "arabic_name": "يوسف الصقير",
+      "quran_com_id": 14,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Youssef Soqier",
+        "Yousef Soqier",
+        "Yousuf Soqier",
+        "Youssef Souqer",
+        "Yousef Souqer",
+        "Yousuf Souqer",
+        "Youssef Al Soqier",
+        "Yousef Al Soqier",
+        "Yousuf Al Soqier",
+        "Al Soqier",
+        "الصقير",
+        "يوسف الصقير",
+        "يوسف صقير"
+      ]
+    },
+    {
+      "name": "Omar Bin Diaa Al-Din",
+      "arabic_name": "عمر بن ضياء الدين",
+      "quran_com_id": 15,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Omar Bin Diaa Al-Din",
+        "Omar Bin Diaa Al Din",
+        "Omar Bin Dia Al Din",
+        "Omar Bin Diya Al Din",
+        "Omar Bin Diaa",
+        "Omar Diaa Al-Din",
+        "Omar Diaa Al Deen",
+        "Omar Diaa",
+        "Omar Bin Daya",
+        "Omar Daya",
+        "Bin Diaa",
+        "Bin Daya",
+        "عمر ضياء الدين",
+        "عمر بن ضياء الدين",
+        "بن ضياء الدين",
+        "بن دايه",
+        "عمر بن دايه"
+      ]
+    },
+    {
+      "name": "Muhammad Al Luhaidan",
+      "arabic_name": "محمد اللحيدان",
+      "quran_com_id": 16,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "slow",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Muhammad Luhaidan",
+        "Al Luhaidan",
+        "اللحيدان",
+        "محمد اللحيدان"
+      ]
+    },
+    {
+      "name": "Yasser Al-Dosari",
+      "arabic_name": "ياسر الدوسري",
+      "quran_com_id": 12,
+      "voice_characteristics": {
+        "tone": "emotional",
+        "speed": "slow",
+        "emotion": "reflective",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Yasser Dosari",
+        "Al Dosari",
+        "الدوسري",
+        "ياسر الدوسري",
+        "Yasser Al-Dosari"
+      ]
+    },
+    {
+      "name": "Umar Sildinsky",
+      "arabic_name": "عمر سلدينسكي",
+      "quran_com_id": 17,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Omar Sildinsky",
+        "Sildinsky",
+        "سلدينسكي",
+        "عمر سلدينسكي",
+        "Umar Sildinsky"
+      ],
+      "reference_search_variations": [
+        "Umar Sildinsky",
+        "Omar Sildinsky",
+        "عمر سلدينسكي"
+      ]
+    },
+    {
+      "name": "Muhammed Naqidan",
+      "arabic_name": "محمد نقيدان",
+      "quran_com_id": 18,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Muhammad Naqidan",
+        "Naqidan",
+        "نقيدان",
+        "محمد نقيدان"
+      ]
+    },
+    {
+      "name": "Faith Sereragic",
+      "arabic_name": "فاتح سيراريتش",
+      "quran_com_id": 19,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Fatih Sereragic",
+        "Fatih Seferagic",
+        "Seferagic",
+        "Sereragic",
+        "سيراريتش",
+        "سيفيراجيتش",
+        "فاتح سيراريتش",
+        "فاتح سيفيراجيتش"
+      ]
+    },
+    {
+      "name": "Umar Shamim",
+      "arabic_name": "عمر شميم",
+      "quran_com_id": 20,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Omar Shamim",
+        "Shamim",
+        "شميم",
+        "عمر شميم"
+      ]
+    },
+    {
+      "name": "Haitham Al Dhukain",
+      "arabic_name": "هيثم الدخين",
+      "quran_com_id": 21,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Haitham Dhukain",
+        "Al Dhukain",
+        "الدخين",
+        "هيثم الدخين"
+      ]
+    },
+    {
+      "name": "Mahdi Ash Shishani",
+      "arabic_name": "مهدي الشيشاني",
+      "quran_com_id": 22,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Mahdi Ash",
+        "Mahdi Ash Shishani",
+        "Mahdi Shishani",
+        "Ash Shishani",
+        "الشيشاني",
+        "مهدي الشيشاني"
+      ]
+    },
+    {
+      "name": "Ibrahim Al Shishani",
+      "arabic_name": "إبراهيم الشيشاني",
+      "quran_com_id": 23,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Ibrahim Shishani",
+        "Ibrahim Ash Shishani",
+        "Al Shishani",
+        "الشيشاني",
+        "إبراهيم الشيشاني"
+      ]
+    },
+    {
+      "name": "Sayfullah Ash Shishani",
+      "arabic_name": "سيف الله الشيشاني",
+      "quran_com_id": 24,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Sayfullah Shishani",
+        "Ash Shishani",
+        "الشيشاني",
+        "سيف الله الشيشاني"
+      ]
+    },
+    {
+      "name": "Hazza Al Blushi",
+      "arabic_name": "هزاع البلوشي",
+      "quran_com_id": 25,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Hazza Blushi",
+        "Al Blushi",
+        "البلوشي",
+        "هزاع البلوشي"
+      ]
+    },
+    {
+      "name": "Nasser Al Qatami",
+      "arabic_name": "ناصر القطامي",
+      "quran_com_id": 26,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Nasser Qatami",
+        "Al Qatami",
+        "القطامي",
+        "ناصر القطامي"
+      ]
+    },
+    {
+      "name": "Ibrahim Idris",
+      "arabic_name": "إبراهيم إدريس",
+      "quran_com_id": 27,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "preferred": true,
+      "soothing": true,
+      "search_variations": [
+        "Ibrahim Idris",
+        "Idris",
+        "إدريس",
+        "إبراهيم إدريس"
+      ]
+    },
+    {
+      "name": "Maher Al Muaiqly",
+      "arabic_name": "ماهر المعيقلي",
+      "quran_com_id": 8,
+      "voice_characteristics": {
+        "tone": "powerful",
+        "speed": "moderate",
+        "emotion": "emotional",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Maher Muaiqly",
+        "Al Muaiqly",
+        "المعيقلي",
+        "ماهر المعيقلي"
+      ]
+    },
+    {
+      "name": "Muhammed Ayyub",
+      "arabic_name": "محمد أيوب",
+      "quran_com_id": 9,
+      "voice_characteristics": {
+        "tone": "deep",
+        "speed": "moderate",
+        "emotion": "powerful",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Muhammad Ayyub",
+        "Ayyub",
+        "أيوب",
+        "محمد أيوب"
+      ],
+      "reference_search_variations": [
+        "محمد أيوب",
+        "Muhammad Ayyub",
+        "Mohammad Ayyub"
+      ]
+    },
+    {
+      "name": "Mansoor Al Salmi",
+      "arabic_name": "منصور السالمي",
+      "quran_com_id": 10,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Mansoor Salmi",
+        "Al Salmi",
+        "السالمي",
+        "منصور السالمي"
+      ]
+    },
+    {
+      "name": "Mishary Rashid Alafasy",
+      "arabic_name": "مشاري راشد العفاسي",
+      "quran_com_id": 7,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Mishary Alafasy",
+        "Mishary",
+        "Alafasy",
+        "العفاسي",
+        "مشاري العفاسي",
+        "مشاري راشد العفاسي"
+      ]
+    },
+    {
+      "name": "Abdullah Al-Qarni",
+      "arabic_name": "عبدالله القرني",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": false,
+      "search_variations": [
+        "Abdullah Al-Qarni",
+        "Abdullah Al Qarni",
+        "Abdullah Qarni",
+        "Abdulla Al-Qarni",
+        "عبدالله القرني",
+        "عبد الله القرني",
+        "القرني"
+      ]
+    },
+    {
+      "name": "Muhammad Siddiq Al-Minshawi",
+      "arabic_name": "محمد صديق المنشاوي",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": false,
+      "search_variations": [
+        "Muhammad Al Minshawi",
+        "Muhammad Al-Minshawi",
+        "Mohammad Al Minshawi",
+        "Mohammad Al-Minshawi",
+        "Mohammed Al Minshawi",
+        "Mohammed Al-Minshawi",
+        "Mohamed Al Minshawi",
+        "Mohamed Al-Minshawi",
+        "Muhammad Siddiq Minshawi",
+        "Muhammad Siddiq Al Minshawi",
+        "Mohamed Siddiq Al Minshawi",
+        "Mohamed Siddiq Al-Minshawi",
+        "Muhammad Sadiq Al Minshawi",
+        "Muhammad Al Minshawy",
+        "محمد المنشاوي",
+        "محمد صديق المنشاوي"
+      ],
+      "reference_search_variations": [
+        "محمد صديق المنشاوي",
+        "Muhammad Siddiq Al Minshawi",
+        "Mohamed Siddiq Al Minshawi"
+      ]
+    },
+    {
+      "name": "Ahmed Al-Amin",
+      "arabic_name": "أحمد الأمين",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": false,
+      "search_variations": [
+        "Ahmed Al-Amin",
+        "Ahmad Al-Amin",
+        "Ahmed Al Ameen",
+        "Ahmad Al Ameen",
+        "Ahmed Amin",
+        "أحمد الأمين",
+        "الامين"
+      ]
+    },
+    {
+      "name": "Rayan",
+      "arabic_name": "ريان",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": false,
+      "search_variations": [
+        "Rayan",
+        "ريان",
+        "akhrrecites",
+        "@akhrrecites",
+        "Akhr Recites"
+      ],
+      "reference_search_variations": [
+        "akhrrecites",
+        "@akhrrecites",
+        "Akhr Recites"
+      ]
+    },
+    {
+      "name": "Yasser Mamdouh",
+      "arabic_name": "ياسر ممدوح",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": false,
+      "search_variations": [
+        "Yasser Mamdouh",
+        "Yasir Mamdouh",
+        "ياسر ممدوح"
+      ]
+    },
+    {
+      "name": "Abdullah Saeed",
+      "arabic_name": "عبدالله سعيد",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": false,
+      "search_variations": [
+        "Abdullah Saeed",
+        "Abdullah سعيد",
+        "عبدالله سعيد",
+        "عبد الله سعيد"
+      ],
+      "reference_search_variations": [
+        "عبدالله سعيد",
+        "Abdullah Saeed",
+        "عبد الله سعيد"
+      ]
+    },
+    {
+      "name": "Gaith Samreen",
+      "arabic_name": "غيث سمرين",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "emotional",
+        "speed": "moderate",
+        "emotion": "reflective",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Gaith Samreen",
+        "Gaith Semreen",
+        "Ghaith Samreen",
+        "Ghaith Semreen",
+        "غيث سمرين"
+      ]
+    },
+    {
+      "name": "Ahmed Bin Saber Al Ghamidi",
+      "arabic_name": "أحمد بن صابر الغامدي",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": false,
+      "search_variations": [
+        "Ahmed Bin Saber Al Ghamidi",
+        "Ahmed bin Saber",
+        "Ahmad bin Saber Al Ghamidi",
+        "أحمد بن صابر الغامدي"
+      ]
+    },
+    {
+      "name": "Ahmed Bin Taleb",
+      "arabic_name": "أحمد بن طالب",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Ahmed Bin Taleb",
+        "Ahmad Taleb Hameed",
+        "Ahmed bin Taleb Hameed",
+        "Ahmed ben Taleb",
+        "Ahmed bin Talib",
+        "Ahmad bin Talib",
+        "أحمد بن طالب"
+      ]
+    },
+    {
+      "name": "Youssef Edghouch",
+      "arabic_name": "يوسف إدغوش",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": false,
+      "search_variations": [
+        "Youssef Edghouch",
+        "Yousef Edghouch",
+        "يوسف إدغوش"
+      ]
+    },
+    {
+      "name": "Abdul Rahman Al-Sudais",
+      "arabic_name": "عبدالرحمن السديس",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "powerful",
+        "speed": "moderate",
+        "emotion": "majestic",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Al-Sudais",
+        "Sudais",
+        "Abdul Rahman Al Sudais",
+        "عبدالرحمن السديس",
+        "السديس"
+      ]
+    },
+    {
+      "name": "Abdul Basit Abdus Samad",
+      "arabic_name": "عبدالباسط عبدالصمد",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "powerful",
+        "speed": "slow",
+        "emotion": "majestic",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Abdul Basit",
+        "Abdulbasit",
+        "Abdul Basit Abdussamad",
+        "عبدالباسط",
+        "عبدالباسط عبدالصمد"
+      ]
+    },
+    {
+      "name": "Saud Al Shuraim",
+      "arabic_name": "سعود الشريم",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "powerful",
+        "speed": "moderate",
+        "emotion": "majestic",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Saud Al Shuraim",
+        "Saud Al-Shuraim",
+        "Saud Shuraim",
+        "Shuraim",
+        "Saud Al Shuraym",
+        "سعود الشريم",
+        "الشريم"
+      ]
+    },
+    {
+      "name": "Saad Al Ghamdi",
+      "arabic_name": "سعد الغامدي",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "soothing",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Saad Al Ghamdi",
+        "Saad Ghamdi",
+        "سعد الغامدي"
+      ]
+    },
+    {
+      "name": "Khalid Al Jalil",
+      "arabic_name": "خالد الجليل",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "emotional",
+        "speed": "slow",
+        "emotion": "reflective",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Khalid Al Jalil",
+        "Khalid Jalil",
+        "خالد الجليل"
+      ]
+    },
+    {
+      "name": "Bandar Balila",
+      "arabic_name": "بندر بليلة",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "powerful",
+        "speed": "moderate",
+        "emotion": "calm",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Bandar Balila",
+        "Bander Balila",
+        "بندر بليلة"
+      ],
+      "reference_search_variations": [
+        "بندر بليلة",
+        "Bandar Balila",
+        "Bandar Baleela"
+      ]
+    },
+    {
+      "name": "Islam Sobhi",
+      "arabic_name": "إسلام صبحي",
+      "quran_com_id": null,
+      "voice_characteristics": {
+        "tone": "emotional",
+        "speed": "moderate",
+        "emotion": "reflective",
+        "tajweed_level": "excellent"
+      },
+      "trending": true,
+      "search_variations": [
+        "Islam Sobhi",
+        "إسلام صبحي"
+      ]
+    },
+    {
+      "name": "Ali Abdullah Jaber",
+      "arabic_name": "علي عبدالله جابر",
+      "search_variations": [
+        "Ali Jaber",
+        "Ali Abdullah Jaber",
+        "Ali Abdallah Jaber",
+        "علي جابر",
+        "علي عبد الله جابر"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Salah Ba'uthman",
+      "arabic_name": "صلاح باعثمان",
+      "search_variations": [
+        "Salah Bauthman",
+        "Salah Ba'othman",
+        "Salah Baothman",
+        "Ba'uthman",
+        "Bauthman",
+        "صلاح باعثمان",
+        "باعثمان"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Salah Bukhatir",
+      "arabic_name": "صلاح بوخاطر",
+      "search_variations": [
+        "Salah Bukhatir",
+        "Salah Bu Khater",
+        "Bukhatir",
+        "بوخاطر",
+        "صلاح بوخاطر"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Abu Bakr Al-Shatri",
+      "arabic_name": "أبو بكر الشاطري",
+      "search_variations": [
+        "Abu Bakr al-Shatri",
+        "Abu Bakr Ash-Shatri",
+        "Abu Bakr Shatri",
+        "Shatri",
+        "الشاطري",
+        "ابو بكر الشاطري"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Abu Hajar Al-Iraqi",
+      "arabic_name": "أبو هاجر العراقي",
+      "search_variations": [
+        "Abu Hajar al-Iraqi",
+        "Abu Hajar Al Iraqi",
+        "ابو هاجر العراقي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Hani Ar-Rifai",
+      "arabic_name": "هاني الرفاعي",
+      "search_variations": [
+        "Hani Rifai",
+        "Hani Ar-Rifai",
+        "Hani Al-Rifai",
+        "Rifai",
+        "هاني الرفاعي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Fares Abbad",
+      "arabic_name": "فارس عباد",
+      "search_variations": [
+        "Fares Abbad",
+        "Faris Abbad",
+        "فارس عباد"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Idris Abkar",
+      "arabic_name": "إدريس أبكر",
+      "search_variations": [
+        "Idris Abkar",
+        "Idrees Abkar",
+        "Abkar",
+        "ادريس ابكر"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Abdullah Basfar",
+      "arabic_name": "عبدالله بصفر",
+      "search_variations": [
+        "Abdullah Basfar",
+        "Basfar",
+        "بصفر",
+        "عبدالله بصفر"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Abdullah Al-Juhany",
+      "arabic_name": "عبدالله الجهني",
+      "search_variations": [
+        "Abdullah Al-Juhany",
+        "Abdullah Al Juhani",
+        "Juhany",
+        "Juhani",
+        "الجهني",
+        "عبدالله الجهني"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Raad Al-Kurdi",
+      "arabic_name": "رعد الكردي",
+      "search_variations": [
+        "Raad Al-Kurdi",
+        "Raad Muhammad Al-Kurdi",
+        "Raad Kurdi",
+        "رعد الكردي",
+        "رعد محمد الكردي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Ahmed Al-Ajmi",
+      "arabic_name": "أحمد العجمي",
+      "search_variations": [
+        "Ahmed Al-Ajmi",
+        "Ahmad Al Ajmi",
+        "Ajmi",
+        "العجمي",
+        "احمد العجمي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Muhammad Al-Muhaisni",
+      "arabic_name": "محمد المحيسني",
+      "search_variations": [
+        "Muhaisni",
+        "Muhaysini",
+        "المحيسني",
+        "محمد المحيسني"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Mahmoud Khalil Al-Husary",
+      "arabic_name": "محمود خليل الحصري",
+      "search_variations": [
+        "Husary",
+        "Hussary",
+        "Al-Husary",
+        "الحصري",
+        "محمود خليل الحصري"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Mustafa Ismail",
+      "arabic_name": "مصطفى إسماعيل",
+      "search_variations": [
+        "Mustafa Ismail",
+        "Moustafa Ismail",
+        "مصطفى اسماعيل"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Abdulbari Ath-Thubaiti",
+      "arabic_name": "عبدالباري الثبيتي",
+      "search_variations": [
+        "Thubaiti",
+        "Thubaity",
+        "الثبيتي",
+        "عبدالباري الثبيتي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Yasser Al-Qurashi",
+      "arabic_name": "ياسر القرشي",
+      "search_variations": [
+        "Yasser Al-Qurashi",
+        "Yasser Qurashi",
+        "ياسر القرشي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Wadee Hammadi Al-Yamani",
+      "arabic_name": "وديع اليمني",
+      "search_variations": [
+        "Wadee Al-Yamani",
+        "Wadi Al Yamani",
+        "Wadee Hammadi",
+        "وديع اليمني",
+        "وديع حمادي اليمني"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Muhammad Jibreel",
+      "arabic_name": "محمد جبريل",
+      "search_variations": [
+        "Muhammad Jibreel",
+        "Mohamed Jebril",
+        "Jibreel",
+        "Jebril",
+        "محمد جبريل"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Khalifa Al-Tunaiji",
+      "arabic_name": "خليفة الطنيجي",
+      "search_variations": [
+        "Khalifa Al Tunaiji",
+        "Tunaiji",
+        "الطنيجي",
+        "خليفة الطنيجي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Ibrahim Al-Akhdar",
+      "arabic_name": "إبراهيم الأخضر",
+      "search_variations": [
+        "Ibrahim Al-Akhdar",
+        "Akhdar",
+        "ابراهيم الاخضر"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Omar Hisham Al-Arabi",
+      "arabic_name": "عمر هشام العربي",
+      "search_variations": [
+        "Omar Hisham",
+        "Omar Hisham Al Arabi",
+        "عمر هشام العربي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Abdul Rahman Al-Ossi",
+      "arabic_name": "عبدالرحمن العوسي",
+      "search_variations": [
+        "Al-Ossi",
+        "Ossi",
+        "العوسي",
+        "عبدالرحمن العوسي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Bader Al-Turki",
+      "arabic_name": "بدر التركي",
+      "search_variations": [
+        "Bader Al-Turki",
+        "Bader Al Turki",
+        "Badr Al-Turki",
+        "بدر التركي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Abdulaziz Az-Zahrani",
+      "arabic_name": "عبدالعزيز الزهراني",
+      "search_variations": [
+        "Abdulaziz Al-Zahrani",
+        "Abdulaziz Az-Zahrani",
+        "عبدالعزيز الزهراني"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Shirazad Taher",
+      "arabic_name": "شيرزاد طاهر",
+      "search_variations": [
+        "Shirazad Taher",
+        "Shirzad Taher",
+        "شيرزاد طاهر"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Muhammad Al-Kurdi",
+      "arabic_name": "محمد الكردي",
+      "search_variations": [
+        "Muhammad Al-Kurdi",
+        "Mohammed Al Kurdi",
+        "محمد الكردي"
+      ],
+      "added": "2026-12-19 flow intake"
+    },
+    {
+      "name": "Hamza Boudib",
+      "arabic_name": "حمزة بوديب",
+      "search_variations": [
+        "Hamza Boudib",
+        "Boudib",
+        "حمزة بوديب"
+      ],
+      "added": "2026-12-19 flow intake"
+    }
+  ],
+  "notes": {
+    "preferred_soothing": "Personal favorites for consistently soothing and appealing recitations (16 reciters)",
+    "trending": "Popular mainstream reciters that most people listen to (4 reciters)",
+    "trending_emotional_verses": "Certain verses work better with specific reciters based on emotional tone and style"
+  }
+}

@@ -1,0 +1,15 @@
+[Unit]
+Description=Quran pipeline flow: intake, sort, compose, publish (one tick)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projects/QuranPipeline
+# The flow's Chrome is ordinary headed Chrome on its own invisible Xvfb display
+# (started by scripts/flow/browser.py), so nothing shows on the desktop.
+ExecStart=%h/Projects/QuranPipeline/.venv-flow/bin/python scripts/flow/run.py tick
+Nice=10
+TimeoutStartSec=3h
+StandardOutput=append:%h/Projects/QuranPipeline/data/flow/tick.log
+StandardError=append:%h/Projects/QuranPipeline/data/flow/tick.log

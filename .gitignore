@@ -1,0 +1,26 @@
+.env
+.env.*
+!.env.example
+# Each person's own settings and account list.
+config/*.local.json
+.venv
+.runtime/
+tools/mfa-experiment/
+tools/quran-phonetics/deps/
+__pycache__/
+*.pyc
+.cache/
+models/
+benchmarks/results/
+incoming/
+jobs/
+quarantine/
+library/audio/
+output/
+processing/
+input/
+data/
+node_modules/
+scripts/nodejs/scraper/sessions/
+.venv-flow/
+review/

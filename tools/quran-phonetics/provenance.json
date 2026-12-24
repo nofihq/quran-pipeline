@@ -1,0 +1,16 @@
+{
+  "source": "PyPI packages, isolated installation copied from verified pilot/text-deps; runtime packages untouched",
+  "packages": {
+    "Levenshtein": "0.27.4",
+    "typing-inspection": "0.4.2",
+    "pydantic_core": "2.46.5",
+    "quran-transcript": "0.6.1",
+    "pydantic": "2.13.5",
+    "fuzzysearch": "0.8.1",
+    "xmltodict": "1.0.4",
+    "annotated-types": "0.7.0",
+    "RapidFuzz": "3.14.6",
+    "attrs": "25.4.0"
+  },
+  "requirements": "requirements-quran-phonetics.txt"
+}

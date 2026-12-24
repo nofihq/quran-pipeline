@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Quran pipeline flow every 30 minutes (and once after wake or boot if one was missed)
+
+[Timer]
+OnCalendar=*:0/30
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

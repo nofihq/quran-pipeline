@@ -1,0 +1,17 @@
+Fonts bundled for subtitle rendering:
+
+- Amiri Quran (assets/fonts/ttf/AmiriQuran.ttf)
+  Source: https://github.com/aliftype/amiri
+  License: SIL Open Font License (see OFL.txt)
+
+- KFGQPC Hafs 1.001, King Fahd Glorious Quran Printing Complex (assets/fonts/ttf/KFGQPC-Hafs-Tanzil-1.001.otf)
+  Source: Tanzil, unmodified; see KFGQPC-Hafs-1.001.txt
+
+- Liberation Serif Regular 2.1.5 (assets/fonts/ttf/LiberationSerif-Regular.ttf)
+  Source: Ubuntu package fonts-liberation 1:2.1.5-3 (https://github.com/liberationfonts/liberation-fonts)
+  License: SIL Open Font License 1.1. English in the v2 minimal style (config/subtitle_style_v2.json).
+
+- DejaVu Serif (assets/fonts/ttf/DejaVuSerif.ttf): see DejaVu-copyright.txt
+
+- quran_common (assets/fonts/ttf/quran_common.ttf), used for the ayah markers
+  Its licence has not been established. Check it before you redistribute the font.

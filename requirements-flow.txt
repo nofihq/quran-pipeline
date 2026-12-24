@@ -1,0 +1,9 @@
+# The flow's own environment (.venv-flow): python -m venv .venv-flow && .venv-flow/bin/pip install -r requirements-flow.txt
+yt-dlp==2026.12.12
+playwright==1.66.1
+rapidocr==3.10.1
+onnxruntime==1.32.0
+python-bidi==0.6.12
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+pillow==13.0.0

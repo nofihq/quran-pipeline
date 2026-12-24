@@ -1,0 +1,185 @@
+{
+ "notes": "Everything scripts/setup.py downloads into models/, pinned by version and SHA-256. A null url means the file is not published yet.",
+ "models": [
+  {
+   "folder": "muaalem-v3_2",
+   "use": "hears the Quran's sounds (main model)",
+   "repository": "obadx/muaalem-model-v3_2",
+   "revision": "01a1ef9fbe40d144ef845101e89ff924aed3fef5",
+   "licence": "MIT",
+   "url": "https://huggingface.co/obadx/muaalem-model-v3_2/resolve/01a1ef9fbe40d144ef845101e89ff924aed3fef5/",
+   "provenance": true,
+   "files": {
+    "README.md": {
+     "bytes": 5465,
+     "sha256": "7c65f090452a932c4f7ef9d4eb4a725b95e71920434c6263d1110db2a76ab1d9"
+    },
+    "added_tokens.json": {
+     "bytes": 45,
+     "sha256": "8ac65705686105b31937d2fa8c15f3d7143ead07fb46380ec28042aa4f25e2ee"
+    },
+    "config.json": {
+     "bytes": 2183,
+     "sha256": "2094c962ca4a167304d8a2c6d2ca429060cbb6c817de09904739ab088bbcf16f"
+    },
+    "model.safetensors": {
+     "bytes": 2423124012,
+     "sha256": "6b6a2e85303d17ff0f3af5e1fc79ac83daecee409c756ddf27f0ced59393bb41"
+    },
+    "preprocessor_config.json": {
+     "bytes": 275,
+     "sha256": "8e6281aad64f97e40534135a59dcc5d33571efae376f2a25adf5551951897ab4"
+    },
+    "special_tokens_map.json": {
+     "bytes": 96,
+     "sha256": "e9f51460cefd9c0211c0f0f346682595d02936f05b2ebd409d9fc05c78e481d5"
+    },
+    "tokenizer_config.json": {
+     "bytes": 1090,
+     "sha256": "c778e27e2430b6743c5501b7e045ed2928257e7ac430442c3772df6d7ec74e82"
+    },
+    "vocab.json": {
+     "bytes": 1532,
+     "sha256": "dcbdac0162632df023002ca1cdd48e74f0f77a328d7f69503f9ff021afb19473"
+    }
+   }
+  },
+  {
+   "folder": "qpw2vbert-v4.2.2",
+   "use": "second opinion on the sounds",
+   "repository": "uabbas79/quran-phoneme-w2v-bert",
+   "revision": "82ff39e529d5b907744ddb3791d69671c8bb6114",
+   "licence": "MIT",
+   "url": "https://huggingface.co/uabbas79/quran-phoneme-w2v-bert/resolve/82ff39e529d5b907744ddb3791d69671c8bb6114/",
+   "files": {
+    "config.json": {
+     "bytes": 1911,
+     "sha256": "1ecd17a99e081a6d686323db9302139a09aa9f4bafc1f303dfdb8f362151b711"
+    },
+    "vocab.json": {
+     "bytes": 618,
+     "sha256": "7cb4881727ab13b93be13e2e793684d2f55b23c11b4b011dad41100f43241f98"
+    },
+    "model.safetensors": {
+     "bytes": 2422995060,
+     "sha256": "e55c952817e69643d0268385cf20441f9d66a24fc39d6af5e555a9527f51c80b"
+    }
+   }
+  },
+  {
+   "folder": "tilawa-v0.2.0",
+   "use": "finds the passage",
+   "repository": "yazinsai/tilawa",
+   "revision": "v0.2.0",
+   "licence": "MIT",
+   "url": "https://github.com/yazinsai/tilawa/releases/download/v0.2.0/",
+   "files": {
+    "fastconformer_full_mixed.onnx": {
+     "bytes": 88307366,
+     "sha256": "4767182cd92975869f81a7e32700b14ca2b04e8dc97a15ff220a8697f4639488"
+    },
+    "quran.json": {
+     "bytes": 3186385,
+     "sha256": "6e6f31f642c701b49a1ba090311ca4c7a97c6a5b79a302712dff815a9d7b3d03"
+    },
+    "vocab.json": {
+     "bytes": 21062,
+     "sha256": "c55877f3bff8bc3aaefc160e8c2fb88cb349088d092513d40210ccfe535e671b"
+    }
+   }
+  },
+  {
+   "folder": "quran-asr-small",
+   "use": "checks repeated and skipped words",
+   "repository": "Abdou/quran-asr-small",
+   "revision": "89fa27a5f643fe6c565725f7869a7312337d9e3c",
+   "licence": "MIT",
+   "url": "https://huggingface.co/Abdou/quran-asr-small/resolve/89fa27a5f643fe6c565725f7869a7312337d9e3c/",
+   "files": {
+    "model.onnx": {
+     "bytes": 133094374,
+     "sha256": "d1afdf13c1d249021358d03f169dd8e16392b297521366cf7488f443e7cd3f7e"
+    }
+   }
+  },
+  {
+   "folder": "ecapa-voxceleb",
+   "use": "tells reciters' voices apart",
+   "repository": "speechbrain/spkrec-ecapa-voxceleb",
+   "revision": "0f99f2d0ebe89ac095bcc5903c4dd8f72b367286",
+   "licence": "Apache-2.0",
+   "url": "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/",
+   "files": {
+    "embedding_model.ckpt": {
+     "bytes": 83316686,
+     "sha256": "0575cb64845e6b9a10db9bcb74d5ac32b326b8dc90352671d345e2ee3d0126a2"
+    }
+   }
+  },
+  {
+   "folder": "quranpipeline-aligner",
+   "use": "confirms unclear words, and cuts the English where the Arabic is cut",
+   "repository": "this project",
+   "revision": "2026-12-11",
+   "licence": "not published yet",
+   "url": null,
+   "files": {
+    "wise-v1-50.pt": {
+     "bytes": 457835938,
+     "sha256": "0f30ccc53822922e126dae60ea251ba769d445895b5243554c5260a6c46e5925"
+    },
+    "translation-owners.json": {
+     "bytes": 6762203,
+     "sha256": "10fe9987457871d58f172bdfbb084bde41562a767f728dd4dda50316383d1de0"
+    }
+   }
+  }
+ ],
+ "huggingface_cache": {
+  "use": "matches backgrounds by look",
+  "repository": "openai/clip-vit-large-patch14",
+  "revision": "32bd64288804d66eefd0ccbe215aa642df71cc41",
+  "licence": "none stated on its page",
+  "files": {
+   "config.json": {
+    "bytes": 4519,
+    "sha256": "8a09b467700c58138c29d53c605b34ebc69beaadd13274a8a2af8ad2c2f4032a"
+   },
+   "merges.txt": {
+    "bytes": 524619,
+    "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
+   },
+   "model.safetensors": {
+    "bytes": 1710540580,
+    "sha256": "a2bf730a0c7debf160f7a6b50b3aaf3703e7e88ac73de7a314903141db026dcb"
+   },
+   "preprocessor_config.json": {
+    "bytes": 316,
+    "sha256": "910e70b3956ac9879ebc90b22fb3bc8a75b6a0677814500101a4c072bd7857bd"
+   },
+   "special_tokens_map.json": {
+    "bytes": 389,
+    "sha256": "f8c0d6c39aee3f8431078ef6646567b0aba7f2246e9c54b8b99d55c22b707cbf"
+   },
+   "tokenizer.json": {
+    "bytes": 2224003,
+    "sha256": "a83e0809aa4c3af7208b2df632a7a69668c6d48775b3c3fe4e1b1199d1f8b8f4"
+   },
+   "tokenizer_config.json": {
+    "bytes": 905,
+    "sha256": "deef455e52fa5e8151e339add0582e4235f066009601360999d3a9cda83b1129"
+   },
+   "vocab.json": {
+    "bytes": 961143,
+    "sha256": "3f0c4f7d2086b61b38487075278ea9ed04edb53a03cbb045b86c27190fa8fb69"
+   }
+  }
+ },
+ "built_here": {
+  "folder": "quran-phones",
+  "file": "hafs-phones-v1.json",
+  "use": "the sounds of every ayah, built here from the Quran text",
+  "bytes": 8574653,
+  "sha256": "13b0f12b22fbbe880e1114a66a1f1af0f8ecd348ea823bf7730790b74ca0b96a"
+ }
+}

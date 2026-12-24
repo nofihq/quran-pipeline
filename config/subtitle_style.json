@@ -1,0 +1,145 @@
+{
+  "name": "reference_fixed_landscape_v2",
+  "resolution": {
+    "width": 1920,
+    "height": 1080
+  },
+  "arabic": {
+    "font": "KFGQPC HAFS Uthmanic Script",
+    "font_size": 124.5,
+    "alignment": 2,
+    "margin_left": 192,
+    "margin_right": 192,
+    "margin_vertical": 235,
+    "outline": 3,
+    "shadow": 2,
+    "single_line_english_margin_vertical": 190
+  },
+  "english": {
+    "font": "DejaVu Serif",
+    "font_size": 52.5,
+    "alignment": 2,
+    "margin_left": 200,
+    "margin_right": 200,
+    "margin_vertical": 130,
+    "outline": 2,
+    "shadow": 1
+  },
+  "transition": {
+    "fade_in_ms": 250,
+    "fade_out_ms": 250,
+    "anchor": "aligned_speech"
+  },
+  "ornate_brackets": {
+    "enabled": true,
+    "open": "﴿",
+    "close": "﴾"
+  },
+  "ayah_marker": {
+    "enabled": true,
+    "font": "quran_common",
+    "pua_base": "0xE900",
+    "pua_max": "0xEA1C",
+    "unicode_fallback": {
+      "font": "Amiri Quran",
+      "font_size": 84
+    },
+    "scale": 0.46,
+    "target_visible_height_pixels": 32,
+    "optical_normalization": {
+      "reference_glyph_height_units": 1179,
+      "glyph_height_ranges": [
+        {
+          "from": 1,
+          "to": 7,
+          "height_units": 884
+        },
+        {
+          "from": 8,
+          "to": 87,
+          "height_units": 1179
+        },
+        {
+          "from": 88,
+          "to": 92,
+          "height_units": 982
+        },
+        {
+          "from": 93,
+          "to": 97,
+          "height_units": 1179
+        },
+        {
+          "from": 98,
+          "to": 99,
+          "height_units": 982
+        },
+        {
+          "from": 100,
+          "to": 285,
+          "height_units": 1179
+        }
+      ]
+    }
+  },
+  "layout": {
+    "max_english_characters": 90,
+    "max_arabic_words": 10,
+    "target_chunk_seconds": 5.5,
+    "soft_max_chunk_seconds": 8.0,
+    "minimum_readable_seconds": 1.4,
+    "maximum_english_characters_per_second": 21,
+    "enforce_english_reading_rate": false,
+    "phone_safe_horizontal_margin": 192,
+    "max_english_rendered_lines": 2,
+    "wrapping": "libass_word_wrap",
+    "font_size_mode": "fixed",
+    "glyph_bounds": {
+      "left": 192,
+      "right": 1728,
+      "top": 650,
+      "bottom": 954
+    },
+    "compact_related_cards": true,
+    "reserve_subtitle_band": true,
+    "retain_valid_translation_edition": true
+  },
+  "typography_evidence": {
+    "report": "output/evidence/reference-typography-20261023/font-comparison.json",
+    "exact_font_identity_established": false,
+    "english_fixed_native_ink_height_pixels": 44,
+    "width_normalized_to": 1920,
+    "placement": "existing_lower_bilingual_band",
+    "glyph_scaling": "uniform_100_percent",
+    "canonical_marks_preserved": true,
+    "arabic_font_file": "assets/fonts/ttf/KFGQPC-Hafs-Tanzil-1.001.otf",
+    "arabic_font_sha256": "81aaec897b81758732d1b169b47fa28c8a86a6d13d920935fd3752560b13eae8",
+    "arabic_reference_comparison": "output/evidence/reference-typography-20261023/root-arabic-comparison/tanzil-hafs/reference-comparison-124.5.png",
+    "arabic_native_ink_dimensions": [
+      [
+        721,
+        112
+      ],
+      [
+        529,
+        84
+      ]
+    ],
+    "arabic_reference_ink_dimensions": [
+      [
+        721,
+        110
+      ],
+      [
+        529,
+        83
+      ]
+    ],
+    "english_gap_policy": "conservative_pinned_advance_single_line_then_native_glyph_audit",
+    "single_line_native_gap_pixels": [
+      25,
+      34
+    ],
+    "legacy_same_family_font_preserved_outside_render_fontsdir": "assets/fonts/legacy/KFGQPC_HAFS_Uthmanic_Script.ttf"
+  }
+}

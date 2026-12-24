@@ -1,0 +1,3 @@
+nltk==3.10.3
+simalign==0.4
+transformers==4.57.6

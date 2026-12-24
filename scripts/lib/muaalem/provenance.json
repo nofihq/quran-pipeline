@@ -1,0 +1,22 @@
+{
+  "revision": "a0a9e43e71063c8e8367b8cbbb88f6e45d7a65f1",
+  "license": "MIT",
+  "files": [
+    {
+      "url": "https://raw.githubusercontent.com/obadx/quran-muaalem/a0a9e43e71063c8e8367b8cbbb88f6e45d7a65f1/src/quran_muaalem/modeling/configuration_multi_level_ctc.py",
+      "originalBytes": 18658,
+      "originalSha256": "bc8d1a13d76c1066a99edf164e6a1136a86bb18d92654d726d691cdc7ef6b93f",
+      "localSha256": "bc8d1a13d76c1066a99edf164e6a1136a86bb18d92654d726d691cdc7ef6b93f",
+      "edits": []
+    },
+    {
+      "url": "https://raw.githubusercontent.com/obadx/quran-muaalem/a0a9e43e71063c8e8367b8cbbb88f6e45d7a65f1/src/quran_muaalem/modeling/modeling_multi_level_ctc.py",
+      "originalBytes": 5891,
+      "originalSha256": "21424f97dcce580b312d3954e92164a486b5031aac057c6a425aa4b153819172",
+      "localSha256": "85dfe508b66efaaeea4600bb5466adb5798bbb88a4f92ffb7ccf1a1f2632c505",
+      "edits": [
+        "Remove forward @auto_docstring decorator; documentation only, no tensor operations changed."
+      ]
+    }
+  ]
+}

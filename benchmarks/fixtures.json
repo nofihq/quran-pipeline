@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "fixtures": [
+    {
+      "id": "quranvibes-6973765899748740358",
+      "source_url": "https://www.tiktok.com/@quranvibes/video/6973765899748740358",
+      "local_path": "incoming/evaluation/fresh_quranvibes_6973765899748740358.mp4",
+      "sha256": "6956721fee10cc2e694377663cde583e154b0202eddba6d9c127ba9a88d7d91e",
+      "expected_passage": {
+        "surah": 108,
+        "ayah_start": 1,
+        "ayah_end": 3
+      },
+      "review": {
+        "recognition": "confirmed",
+        "subtitle_text": "confirmed",
+        "timing": "user_confirmed_perfect",
+        "presentation": "replace prototype spacing with legacy_landscape style"
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "model_id": "google-bert/bert-base-multilingual-cased",
+  "model_revision": "3f076fdb1ab68d5b2880cb87a0886f315b8146f8",
+  "local_model_path": ".cache/huggingface/models--bert-base-multilingual-cased/snapshots/3f076fdb1ab68d5b2880cb87a0886f315b8146f8",
+  "method": "mutual_intersection_local_monotonic_itermax_guarded_mwmf_then_cross_variant_intersection",
+  "layer": 8,
+  "device": "cuda",
+  "purpose": "contextual alignment of canonical English word glosses to canonical fluent English translations"
+}

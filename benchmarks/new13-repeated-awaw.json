@@ -1,0 +1,25 @@
+{
+  "kind": "reviewed_word_count",
+  "sourcePath": "incoming/evaluation/stress_2026_09_11_active25/media/v24044gl0000cviknefog65s1vugc4kg.mp4",
+  "sourceMediaSha256": "dfe38ebf79f1b246670ba07ce9c3598c01691ffcb79a8c218b453e4480b7816e",
+  "reviewDate": "2026-11-29",
+  "reviewMethod": "User listening to the two original excerpts and corroborating the embedded creator caption",
+  "verse": "8:72",
+  "canonicalWordIndexZeroBased": 11,
+  "canonicalComparisonSpelling": "ءاووا",
+  "followingCanonicalWordIndexZeroBased": 12,
+  "expectedOccurrences": 2,
+  "listeningExcerptsSeconds": [
+    [
+      28.75,
+      32.02
+    ],
+    [
+      32.02,
+      35.7
+    ]
+  ],
+  "scope": "Word identity and count only. Excerpt limits are player cuts. The listener supplied no phoneme timestamps, fade timings, or judgment about the other words. Evaluation only.",
+  "analysisPcmSha256": "fe91839ca5721dec4327ae83a272a60938a933aedf4acf7717240f749c962f7d",
+  "analysisSamples": 739695
+}
