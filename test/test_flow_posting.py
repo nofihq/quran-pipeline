@@ -268,9 +268,10 @@ class Posting(unittest.TestCase):
 
     def test_uploads_found_again_count_as_having_worked(self):
         self.cfg["publish"]["platforms"] = ["youtube"]
-        self.ready(8)
         self.service.fail = lambda platform: "lost after"
-        self.run_until(5 * 86400)
+        for _ in range(5):
+            self.ready(3)
+            self.run_until(86400)
         self.assertEqual((posting.trouble(self.con), self.twice()), ({}, 0))
 
     def test_a_service_that_never_answers_about_a_video_is_not_asked_for_ever(self):

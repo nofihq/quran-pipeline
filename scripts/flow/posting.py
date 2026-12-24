@@ -49,7 +49,11 @@ def _said(e: Exception) -> str:
     """An error in words, without addresses: an upload's address is a key."""
     if isinstance(e, requests.RequestException):
         return type(e).__name__
-    return re.sub(r"\S*(://|upload_id=)\S*", "(address)", str(e) if isinstance(e, (Refused, NotNow, NeedsUser)) else f"{type(e).__name__}: {e}")
+    return _clean(str(e) if isinstance(e, (Refused, NotNow, NeedsUser)) else f"{type(e).__name__}: {e}")
+
+
+def _clean(text: str) -> str:
+    return re.sub(r"\S*(://|upload_id=)\S*", "(address)", text)
 
 
 # ---- how it is going: one event per try, kind is "post" (handing over) or "check" (asking)
@@ -226,8 +230,8 @@ def step_publish(con) -> list[dict]:
                 slot = missed or _next_free(con, cfg, platform, now)
                 row = _next_video(con, platform) if slot else None
                 if not row:
-                    if missed:
-                        db.log(con, "publish", f"{platform} {missed:%H:%M}: no finished video ready", "warn")
+                    if slot:
+                        db.log(con, "publish", f"{platform} {slot:%d %b %H:%M}: no finished video ready", "warn" if missed else "info")
                     break
                 made.append(_hand_over(con, cfg, platform, dict(row), slot, now=bool(missed)))
         except Exception as e:  # noqa: BLE001 - the other platforms go on
@@ -283,6 +287,7 @@ def _settle(con, platform: str) -> None:
                        "(p.state='pending' OR p.state='scheduled' AND p.slot_at<?) ORDER BY p.slot_at", (platform, now - LOOK_AFTER)).fetchall()
     for r in rows:
         key = (r["render_id"], platform)
+        late = now - (r["clicked_at"] if r["state"] == "pending" else r["slot_at"]) > 7 * 86400
         try:
             if r["state"] == "pending":
                 known = {k[0] for k in con.execute("SELECT remote_id FROM posts WHERE platform=? AND remote_id IS NOT NULL", (platform,))}
@@ -293,7 +298,7 @@ def _settle(con, platform: str) -> None:
                 state, note = ("scheduled", remote) if remote else ("failed", "it never arrived")
             else:
                 state, note = api.state(r["remote_id"])
-                if state == "scheduled" and now - r["slot_at"] > 7 * 86400:
+                if state == "scheduled" and late:
                     state, note = "gone", "still not public a week after its time"
                 elif state == "scheduled":
                     if now - r["slot_at"] > 6 * 3600:
@@ -301,15 +306,17 @@ def _settle(con, platform: str) -> None:
                     continue
         except NeedsUser as e:
             return _note(con, "check", platform, _said(e), user=True)
-        except NotNow as e:                    # no use asking about the others
-            return _note(con, "check", platform, _said(e))
         except Exception as e:  # noqa: BLE001 - asked again
             _note(con, "check", platform, f"{r['render_id']}: {_said(e)}")
-            if now - max(r["clicked_at"] or 0, r["slot_at"]) > 7 * 86400:
+            if late:
                 state, note = "gone", "no answer in a week"
+            elif isinstance(e, NotNow):        # no use asking about the others
+                return
             else:
                 continue
         with db.tx(con):
+            if state != "posted" and state != "scheduled":
+                note = _clean(note)
             if state == "posted":
                 con.execute("UPDATE posts SET state='posted', posted_at=slot_at, remote_url=? WHERE render_id=? AND platform=?", (note, *key))
             elif state == "scheduled":
