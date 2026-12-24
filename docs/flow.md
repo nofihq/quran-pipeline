@@ -199,7 +199,8 @@ recording success. A local draft does not prove a remote copy exists.
   behind the titles has its highlights lowered, by `look.word_shade` (0 off, 0.25
   light, 0.5 strong).
   Sound quieter than -20 LUFS (1 in 3 recitations; the quietest are 20 dB down) is raised to
-  -16, the library's usual level, by plain gain that stops short of clipping. The rest is untouched.
+  -16, the library's usual level, by plain gain that stops short of clipping. Sound louder than
+  -11 (1 in 14) is turned down to the same level. The rest is untouched.
 - **Queue order.** Least-used audio first, then one whose post is not among the
   latest videos and whose reciter differs from the last two, then newest. Parts
   of one post keep their order.

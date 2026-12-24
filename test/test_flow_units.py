@@ -1040,14 +1040,15 @@ class FollowChanges(unittest.TestCase):
             self.assertTrue(compose.make_one(self.con))
             self.assertEqual([c.args[4] for c in plan.call_args_list], [0, 1])
 
-    def test_only_far_too_quiet_sound_is_raised(self):
+    def test_only_far_too_quiet_or_loud_sound_is_changed(self):
         import media
         def gain(level, extra=""):
             path = Path(self.tmp.name) / "tone.wav"
             media.run(["-f", "lavfi", "-i", f"sine=440:d=4,volume={level}dB{extra}", str(path)])
-            return media.quiet_gain(path)
+            return media.level_gain(path)
         self.assertEqual(gain(6), 0)                                        # usual level: untouched
         self.assertGreater(gain(-20), 15)
+        self.assertAlmostEqual(gain(16), -10, delta=2)                      # as loud as the loudest posts: down to the usual
         click = ",volume=enable='lt(t,0.01)':volume=60dB"
         self.assertLess(gain(-20, click), 1)                                # a loud moment leaves no room
         self.assertEqual(gain(-200), 0)                                     # silence

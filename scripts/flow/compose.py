@@ -422,7 +422,7 @@ def render(audio: dict, picture: Path | dict, out: Path) -> dict:
                "-map", "[v]", "-map", f"{index}:a:0",
                "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-x264-params", "aq-mode=3",
                "-c:a", "aac", "-b:a", "160k",
-               "-af", f"volume={media.quiet_gain(Path(audio['path']))}dB,{video_edges.sound()}", "-t", f"{target:.6f}", "-movflags", "+faststart", str(part)])
+               "-af", f"volume={media.level_gain(Path(audio['path']))}dB,{video_edges.sound()}", "-t", f"{target:.6f}", "-movflags", "+faststart", str(part)])
     mask.unlink(missing_ok=True)
     ass.unlink(missing_ok=True)
     got = media.probe(part)

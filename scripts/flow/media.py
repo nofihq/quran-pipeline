@@ -12,7 +12,7 @@ import numpy as np
 W, H = 1080, 1920          # portrait output (config/subtitle_style_v2.json resolution)
 LANDSCAPE = (1920, 1080)   # landscape output, for landscape pictures (fullscreen on a turned phone or a TV)
 FPS = 30
-QUIET, USUAL, PEAK = -20.0, -16.0, -1.5    # LUFS, LUFS, dBFS: below the first, sound is raised (quiet_gain)
+QUIET, LOUD, USUAL, PEAK = -20.0, -11.0, -16.0, -1.5    # LUFS x3, dBFS: outside the first two, sound is brought to USUAL (level_gain)
 
 
 def frame_for(size: tuple[int, int] | None) -> tuple[int, int]:
@@ -55,15 +55,17 @@ def loudness_seconds(path: Path) -> np.ndarray:
     return 20 * np.log10(np.sqrt((x ** 2).mean(1)) + 1e-6)
 
 
-def quiet_gain(path: Path) -> float:
-    """dB that bring a recitation posted far too quiet up to the usual level; 0 for the others.
+def level_gain(path: Path) -> float:
+    """dB that bring a recitation posted far too quiet or far too loud to the usual level; 0 for the others.
     Plain gain, never past the peak limit, so nothing is compressed or clipped."""
     told = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", str(path), "-map", "0:a:0", "-af",
                            "ebur128=peak=true", "-f", "null", "-"], check=True, capture_output=True, text=True,
                           timeout=300).stderr.rpartition("Summary:")[2]
     level, peak = (float(re.search(p, told).group(1)) for p in (r"I:\s+(\S+) LUFS", r"Peak:\s+(\S+) dBFS"))
-    if not np.isfinite([level, peak]).all() or level >= QUIET:
+    if not np.isfinite([level, peak]).all() or QUIET <= level <= LOUD:
         return 0.0
+    if level > LOUD:
+        return round(USUAL - level, 1)
     return round(max(0.0, min(USUAL - level, PEAK - peak)), 1)
 
 
