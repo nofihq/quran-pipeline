@@ -43,16 +43,13 @@ About 8 GB. Exact versions and checksums are in [config/models.json](../config/m
 | [quran-asr-small](https://huggingface.co/Abdou/quran-asr-small) | repeated and skipped words | MIT |
 | [ECAPA voice model](https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb) | telling reciters apart | Apache 2.0 |
 | [CLIP ViT-L/14](https://huggingface.co/openai/clip-vit-large-patch14) | matching backgrounds by look | none stated on its page |
-| `quranpipeline-aligner` (two files) | confirming unclear words; cutting the English where the Arabic is cut | **not published yet** |
+| `quranpipeline-aligner` (two files) | confirming unclear words; cutting the English where the Arabic is cut | MIT; one holds words of the translations, see [NOTICE](../NOTICE.md) |
 
-The last row was made by this project. Until it is published, setup ends with "Not ready" and
-the flow does not sort anything:
+The last row was made by this project and comes from its
+[release on GitHub](https://github.com/nofihq/quran-pipeline/releases/tag/models-1):
 
-- `translation-owners.json` is needed for every video.
-- `wise-v1-50.pt` is needed when a word in a recording is unclear.
-
-If someone gives you the files, put them in `models/quranpipeline-aligner/` and run setup
-again to check them.
+- `translation-owners.json` is used for every video.
+- `wise-v1-50.pt` is used when a word in a recording is unclear.
 
 Setup also builds a table of the sounds of every ayah, which takes some minutes once. The
 on-screen text reader downloads its own small model on first use.

@@ -70,7 +70,7 @@ def main() -> None:
                 except RuntimeError as err1:
                     print(f"  {v['verseKey']} failed: {str(err1)[-200:]}", flush=True)
         for result in results:
-            table["provenance"] = result["provenance"]
+            table["provenance"] = {**result["provenance"], "modelPath": CONFIG["local_model_path"]}
             for key, variants in result["verses"].items():
                 table["verses"][key] = {name: {"tokens": v["tokens"], "owners": {str(t): o for t, o, _ in v["evidence"]}}
                                         for name, v in variants.items()}

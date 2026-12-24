@@ -215,16 +215,10 @@ def set_up_models(check: bool, source: Path | None) -> None:
                 dst.unlink(missing_ok=True)
                 dst.symlink_to((source / model["folder"] / name).resolve())
                 continue
-            if not model["url"]:
-                failed.append(name)
-                continue
             print(f"  downloading {model['folder']}/{name} ...", flush=True)
             if error := download(model["url"] + name, dst, want):
                 failed.append(f"{name}: {error}")
-        if failed and not model["url"]:
-            bad(f"{label}: {', '.join(failed)}", "Made by this project and not published yet, so it cannot be "
-                "downloaded. No video can be made without them (docs/setup.md).")
-        elif failed:
+        if failed:
             bad(f"{label}: {'; '.join(failed)}", "python3 scripts/setup.py")
         else:
             if model.get("provenance") and not check:       # the engine records which version it used

@@ -16,7 +16,7 @@ python3 scripts/setup.py --check
 | `config/flow.local.json is not valid JSON` | Often a missing or extra comma, at the line it names. |
 | `Xvfb is not installed` | `sudo apt install xvfb` |
 | `Google Chrome is not installed` | Install Chrome itself; Chromium is not used. |
-| `nothing is sorted: ... model files are missing` | Run setup. If only `quranpipeline-aligner` is missing, see [models](setup.md#models). |
+| `nothing is sorted: ... model files are missing` | Run setup again. It downloads what is missing. |
 | `CUDA is unavailable` | The NVIDIA driver is missing, or your card is not supported by the pinned PyTorch 2.3.1. Very new cards may need a newer one, which is untested. It never switches to the processor by itself. |
 | Out of GPU memory | Close other programs that use the graphics card. |
 | `the flow browser profile is busy` | A sign-in window is still open. Close it. |

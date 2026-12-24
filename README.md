@@ -23,10 +23,6 @@ flowchart TD
 
 ## Before you start
 
-> **A fresh clone cannot make videos yet.** Two files made by this project (460 MB) are not
-> published, and the subtitle engine needs them. Setup tells you when they are missing. See
-> [setup](docs/setup.md#models).
-
 | You need | Notes |
 | --- | --- |
 | Linux, 64-bit | Tested on Ubuntu only. Windows and macOS are untested. |
@@ -84,11 +80,9 @@ evaluation/        tools that test the engine on real recordings
 data/, review/     your library, videos and held recitations (never in git)
 ```
 
-Earlier versions and their experiments are kept under the tag `archive/before-cleanup-2026-12-24`.
-
 ## Credits and licence
 
-No licence has been chosen for this code yet, so for now all rights are reserved.
-The [models](docs/setup.md#models) and [fonts](assets/fonts/licenses/) have their own licences.
-The Quran text and translations were fetched from Quran.com.
+The code is under the [MIT licence](LICENSE): use it, change it and share it freely.
+The translations, [fonts](assets/fonts/licenses/) and [models](docs/setup.md#models) belong to
+others and keep their own terms. [NOTICE.md](NOTICE.md) lists them.
 Reposting other people's recitations and footage can need their permission. That is up to you.

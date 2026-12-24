@@ -1,5 +1,5 @@
 {
- "notes": "Everything scripts/setup.py downloads into models/, pinned by version and SHA-256. A null url means the file is not published yet.",
+ "notes": "Everything scripts/setup.py downloads into models/, pinned by version and SHA-256. The last one is made by this project and is attached to its release on GitHub.",
  "models": [
   {
    "folder": "muaalem-v3_2",
@@ -119,18 +119,18 @@
   {
    "folder": "quranpipeline-aligner",
    "use": "confirms unclear words, and cuts the English where the Arabic is cut",
-   "repository": "this project",
-   "revision": "2026-12-11",
-   "licence": "not published yet",
-   "url": null,
+   "repository": "nofihq/quran-pipeline",
+   "revision": "models-1",
+   "licence": "MIT; translation-owners.json holds words of the translations, see NOTICE.md",
+   "url": "https://github.com/nofihq/quran-pipeline/releases/download/models-1/",
    "files": {
     "wise-v1-50.pt": {
      "bytes": 457835938,
      "sha256": "0f30ccc53822922e126dae60ea251ba769d445895b5243554c5260a6c46e5925"
     },
     "translation-owners.json": {
-     "bytes": 6762203,
-     "sha256": "10fe9987457871d58f172bdfbb084bde41562a767f728dd4dda50316383d1de0"
+     "bytes": 6762169,
+     "sha256": "e6c812fc6642eced4646166048bf15fb5b61c5f6f1440f0ade199b30f5aebec2"
     }
    }
   }

@@ -270,7 +270,7 @@ def load(device: str = "cuda") -> Tilawa:
 def load_checkpoint(name: str, device: str = "cuda") -> Tilawa:
     """A fine-tuned checkpoint from models/quranpipeline-aligner/NAME.pt."""
     model = Tilawa()
-    state = torch.load(ROOT / "models/quranpipeline-aligner" / f"{name}.pt", map_location="cpu", weights_only=False)
+    state = torch.load(ROOT / "models/quranpipeline-aligner" / f"{name}.pt", map_location="cpu", weights_only=True)
     model.load_state_dict(state["state_dict"])
     return model.to(device).eval()
 
