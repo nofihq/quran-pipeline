@@ -344,12 +344,12 @@ class Setup(Folder):
     def test_a_run_without_the_models_sorts_nothing_and_says_why(self):
         con = db.connect(self.dir / "f.sqlite3")
         steps = {n: mock.DEFAULT for n in ("step_follow", "step_poll", "step_stock", "step_prescreen", "step_work",
-                                           "step_judge", "step_reciters", "step_compose", "step_publish")}
+                                           "step_judge", "step_reciters", "step_compose")}
         with mock.patch.multiple(run, models_missing=lambda: ["a/b"], **steps) as done, \
-                mock.patch("gc_flow.collect"), mock.patch("traceback.print_exc"):
+                mock.patch("posting.step_publish") as publish, mock.patch("gc_flow.collect"), mock.patch("traceback.print_exc"):
             run.tick(con)
         done["step_work"].assert_not_called()
-        done["step_publish"].assert_called_once()
+        publish.assert_called_once()
         self.assertIn("scripts/setup.py", con.execute("SELECT message FROM events WHERE step='work'").fetchone()[0])
 
     def test_every_pinned_file_has_a_size_and_a_checksum(self):

@@ -1179,7 +1179,7 @@ class Unattended(unittest.TestCase):
         with mock.patch.object(run, "step_follow", side_effect=lambda c: db.log(c, "x", "y" * 2000 * 50)), \
                 mock.patch.object(db, "log", side_effect=sqlite3.OperationalError("database or disk is full")), \
                 mock.patch.multiple(run, step_poll=mock.DEFAULT, step_poll_new=mock.DEFAULT, step_prescreen=mock.DEFAULT, step_work=mock.DEFAULT,
-                                    step_judge=mock.DEFAULT, step_reciters=mock.DEFAULT, step_compose=mock.DEFAULT, step_publish=mock.DEFAULT), \
+                                    step_judge=mock.DEFAULT, step_reciters=mock.DEFAULT, step_compose=mock.DEFAULT), \
                 mock.patch.object(gc_flow, "collect") as clean:
             run.tick(self.con)
         clean.assert_called_once()
