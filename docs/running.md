@@ -92,7 +92,7 @@ API. Both are free, and you can use only one of them (`publish.platforms`).
 2. Set up the [consent screen](https://console.cloud.google.com/auth/overview): External. Under
    Audience choose **Publish app**. While it says Testing, the access ends every seven days.
 3. Under Clients, create one of the type **Desktop app** and download its JSON file.
-4. Run `connect youtube`. It takes that file from your Downloads folder. Google warns that the app is
+4. Run `connect youtube`. It finds that file in your Downloads or home folder. Google warns that the app is
    not verified: it is your own. Tick every box.
 
 Then watch a few videos in `data/flow/ready/`, and set `"publish": {"enabled": true}` in

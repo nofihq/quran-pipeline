@@ -367,7 +367,7 @@ def connect(con, service: str, file: str | None = None) -> None:
                 print(f"connected: {c['service']} {c['name']}")
         else:
             import youtube_api
-            files = sorted((Path.home() / "Downloads").glob("client_secret*.json"), key=lambda f: f.stat().st_mtime)
+            files = sorted((f for d in ("Downloads", ".") for f in (Path.home() / d).glob("client_secret*.json")), key=lambda f: f.stat().st_mtime)
             got = youtube_api.connect(Path(file).expanduser() if file else files[-1] if files else None)
             print(f"connected: youtube {got['name']} ({got['id']})")
     except remote.NeedsUser as e:
