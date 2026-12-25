@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import sqlite3
 import subprocess
 import sys
@@ -434,12 +435,36 @@ class FramesAndLooks(unittest.TestCase):
         self.assertEqual(media.frame_for((1080, 1920)), (1080, 1920))
         self.assertEqual(media.frame_for((720, 720)), (1080, 1920))
 
-    def test_landscape_subtitles_keep_size_and_stay_centred(self):
+    def test_landscape_subtitles_keep_their_share_of_the_width_and_stay_centred(self):
         out = compose.reframe_ass(self.ASS, (1920, 1080))
-        self.assertIn("PlayResX: 1920", out)
-        self.assertIn("PlayResY: 1080", out)
-        self.assertIn(",8,625,625,0,1", out)                      # 670 px line width kept, centred
-        self.assertIn(",Arabic,,0,0,496,,{\\q1}text, with comma", out)   # 916 - (1920-1080)/2
+        self.assertIn("PlayResX: 1080", out)                      # libass scales the script to the frame
+        self.assertIn("PlayResY: 608", out)
+        self.assertIn(",49.5,", out)
+        self.assertIn(",8,205,205,0,1", out)
+        self.assertIn(",Arabic,,0,0,260,,{\\q1}text, with comma", out)   # 916 - (1920-608)/2
+
+    def test_words_are_as_wide_a_part_of_the_picture_in_both_shapes(self):
+        style = ("Style: Arabic,Liberation Serif,49.5,&H00FFFFFF,&H00FFFFFF,&H0,&H0,0,0,0,0,100,100,0,0,1,0.85,0,8,205,205,0,1")
+        text = re.sub(r"Style: Arabic.*", style, self.ASS).replace("Format: x\nStyle", "Format: Name, Fontname, Fontsize, PrimaryColour, "
+                      "SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
+                      "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle").replace(
+                      "Format: x\nDialogue", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue").replace(
+                      "[Script Info]\n", "[Script Info]\nScriptType: v4.00+\nScaledBorderAndShadow: yes\n")
+        share = []
+        with tempfile.TemporaryDirectory() as d:
+            for w, h in ((1080, 1920), (1920, 1080)):
+                ass = Path(d) / "t.ass"
+                ass.write_text(text if h > w else compose.reframe_ass(text, (w, h)), encoding="utf-8")
+                raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=black:s={w}x{h}:d=1", "-vf",
+                                      f"ass={ass}:fontsdir={compose.FONTS},format=gray", "-frames:v", "1", "-f", "rawvideo", "-"],
+                                     capture_output=True, check=True).stdout
+                seen = np.frombuffer(raw, np.uint8).reshape(h, w) > 100
+                x, y = np.flatnonzero(seen.any(0)), np.flatnonzero(seen.any(1))
+                share.append(((x[-1] - x[0]) / w, (y[-1] - y[0]) / w))
+                self.assertLess(abs((x[0] + x[-1]) / 2 / w - 0.5), 0.01)
+        self.assertGreater(share[0][0], 0.1)
+        self.assertLess(abs(share[0][0] - share[1][0]), 0.005)
+        self.assertLess(abs(share[0][1] - share[1][1]), 0.005)
 
     def _bg(self, emb, vibe="dark", shape=(1080, 1920), grade=None):
         g = grade or {"brightness": 60, "contrast": 30, "saturation": 80, "warmth": -5}
@@ -597,8 +622,8 @@ class ShadeMask(unittest.TestCase):
                 raw = compose.shade_mask((w, h), Path(d) / "m.pgm").read_bytes()
                 m = np.frombuffer(raw[-w * h:], np.uint8).reshape(h, w)
                 self.assertEqual(m[h // 2, w // 2], 255)
-                self.assertGreater(m[h // 2 + 60, w // 2 - 300], 250)
-                self.assertLess(m[[0, h - 1]].max(), 2)
+                self.assertGreater(m[h // 2 + 60 * w // 1080, w // 2 - 300 * w // 1080], 250)      # as large as the words
+                self.assertLess(m[[0, h - 1]].max(), 8)            # of 255: not visible
 
 
 class QueueMix(unittest.TestCase):

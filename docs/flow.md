@@ -7,7 +7,7 @@ dropped in plain words, see [the rules](rules.md); to run it, [running it](runni
 a small library of recitation audio and clean backgrounds, makes finished
 videos with the subtitle engine, and (once you turn it on) posts them. A video
 takes its picture's shape: 1080x1920 for portrait pictures, 1920x1080 for
-landscape ones, with the subtitles at the same size, centred.
+landscape ones. The subtitles are centred and take the same share of the width in both.
 
 ```
 followed accounts ─► list posts (yt-dlp) ─► download ─► engine + on-screen text check ─► sort

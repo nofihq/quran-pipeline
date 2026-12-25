@@ -1,8 +1,8 @@
 """Pair library audio with a picture and render a finished video.
 
 The picture decides the frame: portrait pictures give 1080x1920, landscape ones
-1920x1080 (fullscreen on a turned phone or a TV). Subtitles keep the same pixel
-size and line width and stay centred, so they read the same in both.
+1920x1080. Subtitles take the same share of the frame's width in both and stay
+centred: a phone shows either as wide as its screen, so the words are equally large.
 
 Which picture: every recitation carries the look of the video its creator first
 paired it with (judge.py; text painted out). When it has none, the same
@@ -348,28 +348,22 @@ def caption(audio: dict, credits: str = "") -> str:
 
 
 def reframe_ass(text: str, frame: tuple[int, int]) -> str:
-    """The engine's portrait subtitles for another frame: same pixel sizes and line width
-    (so the engine's line breaks still hold), the block kept centred."""
-    pw, ph = 1080, 1920
-    w, h = frame
-    dx, dy = (w - pw) // 2, (h - ph) // 2
+    """The engine's portrait subtitles for another frame: every size keeps its share of the frame's
+    width, so the words are as large on a phone and the engine's line breaks still hold. The script
+    stays 1080 wide, libass scales it to the frame, and the block is kept centred."""
+    high = round(media.W * frame[1] / frame[0])
+    up = (media.H - high) // 2
     out = []
     section = ""
     for line in text.splitlines():
         if line.startswith("["):
             section = line
-        if line.startswith("PlayResX:"):
-            line = f"PlayResX: {w}"
-        elif line.startswith("PlayResY:"):
-            line = f"PlayResY: {h}"
-        elif section == "[V4+ Styles]" and line.startswith("Style:"):
-            f = line.split(",")
-            f[19], f[20] = str(int(f[19]) + dx), str(int(f[20]) + dx)       # MarginL, MarginR
-            line = ",".join(f)
+        if line.startswith("PlayResY:"):
+            line = f"PlayResY: {high}"
         elif section == "[Events]" and line.startswith("Dialogue:"):
             f = line.split(",", 9)
             if int(f[7]):
-                f[7] = str(int(f[7]) + dy)                                    # MarginV (top of the line)
+                f[7] = str(int(f[7]) - up)                                    # MarginV (top of the line)
             line = ",".join(f)
         out.append(line)
     return "\n".join(out) + "\n"
@@ -379,8 +373,9 @@ def shade_mask(frame: tuple[int, int], out: Path) -> Path:
     """A soft-edged light patch where the subtitle block sits; black elsewhere (grey PGM)."""
     w, h = frame
     style = json.loads(STYLE.read_text(encoding="utf-8"))
-    middle = h / 2 + (style["layout"]["block_center"] - 0.5) * media.H      # as reframe_ass places it
-    fall = lambda d, flat, soft: np.exp(-0.5 * (np.maximum(0, d - flat) / soft) ** 2)
+    size = w / media.W                                                      # as reframe_ass sizes and places it
+    middle = h / 2 + (style["layout"]["block_center"] - 0.5) * media.H * size
+    fall = lambda d, flat, soft: np.exp(-0.5 * (np.maximum(0, d - flat * size) / (soft * size)) ** 2)
     rows = fall(np.abs(np.arange(h) - middle), 60, 90)
     cols = fall(np.abs(np.arange(w) - w / 2), 300, 170)
     out.write_bytes(b"P5 %d %d 255\n" % (w, h) + (255 * np.outer(rows, cols)).round().astype(np.uint8).tobytes())

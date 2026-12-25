@@ -38,8 +38,10 @@
   own speech-anchored fade-in, hold, and fade-out.
 - Output follows the picture's shape: portrait 1080x1920 (9:16, the followed
   creators' usual shape) or landscape 1920x1080 for landscape backgrounds, with
-  the subtitles at the same pixel size and relative position. The user chose
-  portrait on 2026-12-11 and added landscape-for-landscape on 2026-12-20.
+  the subtitles centred and at the same share of the frame's width in both, as
+  the followed creators have it (their landscape posts too). The user chose
+  portrait on 2026-12-11, added landscape-for-landscape on 2026-12-20 and found
+  the landscape words too small on 2026-12-24.
 - Never call generated subtitles ground truth. Evaluation fixtures must be
   manually verified or independently validated.
 
