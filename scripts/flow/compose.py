@@ -235,7 +235,7 @@ def grade_match(path: str, src: dict, target: dict, work: Path) -> str:
 
 def look_for_cuts(con) -> None:
     """Backgrounds stored before montages were told apart (26 December 2026) are looked at once."""
-    for b in con.execute("SELECT bg_id, path, look FROM backgrounds WHERE json_extract(look,'$.cuts') IS NULL").fetchall():
+    for b in con.execute("SELECT bg_id, path, look FROM backgrounds WHERE CASE WHEN json_valid(look) THEN json_extract(look,'$.cuts') IS NULL ELSE 0 END").fetchall():
         try:
             found = media.cuts(Path(b["path"]))
         except (OSError, subprocess.SubprocessError):

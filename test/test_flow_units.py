@@ -518,6 +518,17 @@ class FramesAndLooks(unittest.TestCase):
         montage["look"] = json.dumps(json.loads(montage["look"]) | {"cuts": [21, 42], "shots": [0, 63]})
         self.assertFalse(compose.joinable(self._bg(a), montage) or compose.joinable(montage, self._bg(a)))
 
+    def test_older_backgrounds_are_looked_at_once_for_cuts(self):
+        con = sqlite3.connect(":memory:", isolation_level=None)
+        con.row_factory = sqlite3.Row
+        con.execute("CREATE TABLE backgrounds(bg_id, path, look)")
+        con.executemany("INSERT INTO backgrounds VALUES(?,?,?)", [("old", "a", '{"motion": 1}'), ("known", "b", '{"cuts": []}'), ("broken", "c", "{")])
+        with mock.patch.object(media, "cuts", return_value={"cuts": [9], "shots": [0, 60]}) as seen:
+            compose.look_for_cuts(con)
+            compose.look_for_cuts(con)
+        self.assertEqual(seen.call_count, 1)
+        self.assertEqual(json.loads(con.execute("SELECT look FROM backgrounds WHERE bg_id='old'").fetchone()[0]), {"motion": 1, "cuts": [9], "shots": [0, 60]})
+
     def test_reference_look_falls_back_to_reciter_then_account(self):
         con = sqlite3.connect(":memory:")
         con.row_factory = sqlite3.Row
