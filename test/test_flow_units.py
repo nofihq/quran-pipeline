@@ -876,6 +876,19 @@ class FollowChanges(unittest.TestCase):
             self.con.execute("UPDATE events SET at=at-25*3600 WHERE step='covers'")
             self.assertGreater(asked(), 0)
 
+    def test_a_clip_on_its_side_is_kept_but_not_used(self):
+        import judge
+        w = np.array(json.loads((ROOT / "config" / "sideways.json").read_text())["weights"])
+        side = (w / np.linalg.norm(w)).tolist()
+        for i, size in enumerate(((1080, 1920), (1920, 1080), (1080, 1920))):
+            self.con.execute("INSERT INTO backgrounds(bg_id,item_id,handle,path,duration,look,bytes,created_at,width,height) VALUES(?,?,'x',?,9,'{}',1,1,?,?)",
+                             (f"bg{i}", f"t:{i}", f"/{i}.mp4", *size))
+        look = lambda e: {"scenery": 1, "steady": 1, "vibe": "dark", "vibes": {}, "top": "", "embedding": e}  # noqa: E731
+        with mock.patch.object(self.intake, "fetch_covers", return_value={}), mock.patch.object(judge, "FRAMES", Path(self.tmp.name) / "frames"), \
+                mock.patch.object(judge, "run_vibe", return_value={"/0.mp4": look(side), "/1.mp4": look(side), "/2.mp4": look([-x for x in side])}):
+            judge.step(self.con)
+        self.assertEqual([r[0] for r in self.con.execute("SELECT judged FROM backgrounds WHERE bg_id LIKE 'bg_' ORDER BY bg_id")], [2, 1, 1])
+
     def test_inactive_sources_do_not_get_optional_lookups(self):
         import judge
         self.con.execute("UPDATE accounts SET active=0")

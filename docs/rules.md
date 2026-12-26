@@ -104,6 +104,8 @@ of [scripts/flow/screen.py](../scripts/flow/screen.py).
 
 Clips from [stock sites](settings.md#stock-backgrounds-stock) follow the same rules.
 
+An upright clip that was filmed lying on its side stays in the library but is not used.
+
 ## 5. Dropped
 
 A post is dropped when it is not a recitation and its picture cannot be used: music, talks or

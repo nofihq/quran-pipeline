@@ -148,8 +148,8 @@ recording success. A local draft does not prove a remote copy exists.
   Treat passage guesses on held jobs as unverified.
 - **What a picture shows** never rules it out: people, crowds, mosques, animals
   and scenery are all fine. Only burned-in text does. CLIP ViT-L/14 (pinned
-  revision, GPU) reads each picture's look from 8 frames, used only to match
-  and join pictures.
+  revision, GPU) reads each picture's look from 8 frames, used to match and join
+  pictures, and to leave out clips that lie on their side (`config/sideways.json`).
 - **Reciter.** Verified account mapping > the caption's reciter field (only when
   its surah and ayahs agree with the audio) > a catalog name in the caption text >
   the caption of another post of the very same recording >

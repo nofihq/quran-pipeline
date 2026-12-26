@@ -2,7 +2,8 @@
 
 Nothing is rejected for what it shows: people, crowds, mosques, animals and scenery
 are all fine (the user's rule, 2026-12-20). Only burned-in text rules a picture out,
-and that is decided by the text detector (screen.py), never by CLIP.
+and that is decided by the text detector (screen.py), never by CLIP. A clip that lies
+on its side is not used either: it stays in the library with judged=2.
 
   backgrounds   the look is stored, for matching and for joining alike clips
   own pictures  marked ready once their look is stored
@@ -49,6 +50,12 @@ def keep_frames(src: Path, key: str) -> None:
     screen.clean_frames(src, FRAMES / key, 4)
 
 
+def sideways(embedding: list, size: tuple) -> bool:
+    """An upright clip that was filmed lying on its side (about 1 in 100)."""
+    turned = json.loads((db.ROOT / "config" / "sideways.json").read_text(encoding="utf-8"))
+    return bool(size[0] and size[1] and size[0] < size[1] and np.dot(turned["weights"], embedding) + turned["bias"] > turned["over"])
+
+
 def _vibe_record(r: dict, source: str, grade: dict | None = None) -> str:
     return json.dumps({k: r[k] for k in ("scenery", "steady", "vibe", "vibes", "top", "embedding")} |
                       {"source": source} | ({"grade": grade} if grade else {}))
@@ -64,8 +71,10 @@ def step(con, cover_limit: int = 40) -> dict:
     """One CLIP batch: pending backgrounds, own pictures, recitation vibes, and covers for older
     recitations whose original video is gone."""
     entries, meta = [], {}
-    for b in con.execute("SELECT bg_id, path FROM backgrounds WHERE judged=0").fetchall():
+    sizes = {}
+    for b in con.execute("SELECT bg_id, path, width, height FROM backgrounds WHERE judged=0").fetchall():
         entries.append(b["path"])
+        sizes[b["bg_id"]] = (b["width"], b["height"])
         meta[b["path"]] = ("bg", b["bg_id"])
     for a in con.execute("SELECT audio_id, own_picture FROM audio WHERE own_picture IS NOT NULL "
                          "AND own_judged=0").fetchall():
@@ -121,7 +130,10 @@ def step(con, cover_limit: int = 40) -> dict:
             continue
         with db.tx(con):
             if kind == "bg":
-                con.execute("UPDATE backgrounds SET judged=1, vibe=? WHERE bg_id=?", (_vibe_record(r, "clip"), ident))
+                turned = sideways(r["embedding"], sizes[ident])
+                con.execute("UPDATE backgrounds SET judged=?, vibe=? WHERE bg_id=?", (2 if turned else 1, _vibe_record(r, "clip"), ident))
+                if turned:
+                    db.log(con, "judge", f"background {ident} lies on its side; not used")
                 counts["backgrounds"] += 1
             elif kind == "own":
                 con.execute("UPDATE audio SET own_judged=1 WHERE audio_id=?", (ident,))
