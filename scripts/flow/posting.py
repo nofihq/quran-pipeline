@@ -290,7 +290,10 @@ def _shaped(platform: str, video: Path):
         return
     (db.DATA / "work").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=db.DATA / "work", prefix="upright-") as d:
-        media.upright(video, copy := Path(d) / video.name)
+        try:
+            media.upright(video, copy := Path(d) / video.name)
+        except (RuntimeError, OSError, subprocess.SubprocessError) as e:      # it must not hold up the others
+            raise Refused(f"no upright copy of {video.name}: {e}") from e
         yield copy
 
 

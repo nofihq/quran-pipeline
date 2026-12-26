@@ -192,39 +192,46 @@ def loop_point(path: Path, duration: float, fade: float = 1.0) -> float | None:
     return min(duration, (best + 1) / fps)
 
 
-def cuts(path: Path) -> list[float]:
-    """The moments (s) a clip changes to another picture by itself, as photo montages do. A jump
-    in one frame counts only when the picture itself is another one afterwards: a sun flare, a
-    flicker or a shaken camera leaves it alike (0.8 and more; real changes measured under 0.8)."""
+def cuts(path: Path) -> dict:
+    """What a clip does by itself, in frames: "cuts", where it changes to another picture, as photo
+    montages do, and with any, "shots", the part that can repeat with straight cuts: no half pictures
+    at its ends, and not the same picture last and first.
+    A jump in one frame counts only when the picture is another one afterwards. A sun flare or a
+    flicker leaves it alike, as a whole or in its detail (measured on 965 clips, 26 December 2026)."""
     f = small_frames(path, fps=FPS, w=32, h=32)
     if len(f) < 8:
-        return []
+        return {"cuts": []}
     step = np.abs(np.diff(f, axis=0)).mean(axis=(1, 2))
-    out = []
+    at = []
     for i, d in enumerate(step):
         near = np.r_[step[max(0, i - 6): i], step[i + 1: i + 7]]
         if d <= 4 or d < near.max() or d <= 5 * np.median(near) + 2:
             continue
-        before, after = f[max(0, i - 2)].ravel(), f[min(len(f) - 1, i + 3)].ravel()
-        if min(before.std(), after.std()) < 1 or np.corrcoef(before, after)[0, 1] < 0.8:
-            out.append(round((i + 1) / FPS, 3))
-    return out
-
-
-def whole_shots(path: Path, at: list[float], duration: float) -> tuple[float, float]:
-    """The part of a montage that can be played again and again with straight cuts: no half
-    pictures at its ends, and not the same picture last and first."""
-    edges = [0.0, *at, duration]
-    usual = float(np.median(np.diff(edges)))
-    first, last = 0, len(edges) - 1
+        before, after = f[max(0, i - 2)], f[min(len(f) - 1, i + 3)]
+        if _alike(before, after) < 0.8 or _alike(_detail(before), _detail(after)) < 0.3:
+            at.append(i + 1)
+    if not at:
+        return {"cuts": []}
+    edges = [0, *at, len(f)]
+    first, last, usual = 0, len(edges) - 1, float(np.median(np.diff(edges)))
     if len(at) >= 3:
         first += edges[1] - edges[0] < 0.6 * usual
         last -= edges[-1] - edges[-2] < 0.6 * usual
-        f = small_frames(path, fps=FPS, w=32, h=32)
-        shot = lambda n: f[min(len(f) - 1, round((edges[n] + edges[n + 1]) / 2 * FPS))].ravel()  # noqa: E731
-        if last - first > 2 and np.corrcoef(shot(first), shot(last - 1))[0, 1] > 0.95:
-            last -= 1
-    return round(edges[first], 3), round(edges[last], 3)
+    middle = lambda n: f[(edges[n] + edges[n + 1]) // 2]  # noqa: E731
+    if last - first > 2 and _alike(middle(first), middle(last - 1)) > 0.95:
+        last -= 1
+    return {"cuts": at, "shots": [edges[first], edges[last]]}
+
+
+def _alike(a: np.ndarray, b: np.ndarray) -> float:
+    return float(np.corrcoef(a.ravel(), b.ravel())[0, 1]) if min(a.std(), b.std()) > 1e-3 else 0.0
+
+
+def _detail(x: np.ndarray, r: int = 4) -> np.ndarray:
+    """A small grey picture without its broad light and dark."""
+    w = 2 * r + 1
+    s = np.pad(np.pad(x, r, mode="edge").cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    return x - (s[w:, w:] - s[:-w, w:] - s[w:, :-w] + s[:-w, :-w]) / w ** 2
 
 
 def look(path: Path) -> dict:

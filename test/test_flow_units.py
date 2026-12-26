@@ -344,24 +344,26 @@ class Pictures(unittest.TestCase):
     def test_a_montage_is_seen_and_a_flicker_is_not(self):
         import media
         # five pictures of 0.8 s, over and over, starting and ending in the middle of one
-        clip = self._clip("montage.mp4", "geq=lum='128+100*sin(6.28*(X/W*(1+mod(floor((T+0.6)/0.8),5))+Y/H*mod(floor((T+0.6)/0.8)*2,5)))':cb=128:cr=128", 7)
-        at = media.cuts(clip)
-        self.assertEqual(len(at), 9)
-        self.assertLess(abs(at[0] - 0.2), 0.05)
-        start, end = media.whole_shots(clip, at, 7.0)
-        self.assertLess(abs(start - 0.2), 0.05)
-        self.assertLess(abs((end - start) / 0.8 - round((end - start) / 0.8)), 0.1)            # whole pictures
-        self.assertNotEqual(round((end - start) / 0.8) % 5, 1)                                    # not the same one last and first
+        clip = self._clip("montage.mp4", "geq=lum='128+100*sin(6.28*(X/W*(1+mod(floor((T+0.601)/0.8),5))+Y/H*mod(floor((T+0.601)/0.8)*2,5)))':cb=128:cr=128", 7)
+        found = media.cuts(clip)
+        self.assertEqual(found["cuts"], list(range(6, 210, 24)))
+        start, end = found["shots"]
+        self.assertEqual((start, (end - start) % 24), (6, 0))                                     # whole pictures
+        self.assertNotEqual((end - start) // 24 % 5, 1)                                             # not the same one last and first
+        back = self._clip("back.mp4", "geq=lum='128+100*sin(6.28*X/W*(1+mod(floor(T/2),2)))':cb=128:cr=128")
+        self.assertEqual(media.cuts(back), {"cuts": [60, 120], "shots": [0, 120]})                  # A B A
+        lit = self._clip("lit.mp4", "geq=lum='if(lt(Y,H/2),190,60)+35*sin(6.28*X/W*(3+2*gte(T,3)))':cb=128:cr=128")
+        self.assertEqual(media.cuts(lit)["cuts"], [90])                                               # other pictures, lit alike
         flicker = self._clip("flicker.mp4", "geq=lum='(60+40*sin(6.28*X/W))*(1+0.6*gt(mod(T,2),1))':cb=128:cr=128")
-        self.assertEqual(media.cuts(flicker), [])
+        self.assertEqual(media.cuts(flicker), {"cuts": []})
 
     def test_a_montage_repeats_with_straight_cuts(self):
         import compose
         import media
         clip = self._clip("three.mp4", "geq=lum='128+100*sin(6.28*X/W*(1+floor(T/2)))':cb=128:cr=128")
-        at = media.cuts(clip)
-        self.assertEqual(len(at), 2)
-        plan = {"kind": "loop", "clips": [str(clip)], "shots": media.whole_shots(clip, at, 6.0)}
+        found = media.cuts(clip)
+        self.assertEqual(found, {"cuts": [60, 120], "shots": [0, 180]})
+        plan = {"kind": "loop", "clips": [str(clip)], "shots": [8, 159]}
         for plan, whole in ((plan, 15), ({"kind": "own", "clips": [str(clip)]}, 11)):
             inputs, chain, _ = compose.picture_track(plan, self.dir, whole)
             out = self.dir / f"{plan['kind']}.mp4"
@@ -370,6 +372,8 @@ class Pictures(unittest.TestCase):
             changes = np.flatnonzero(np.abs(np.diff(f, axis=0)).mean(axis=(1, 2)) > 5)
             self.assertGreaterEqual(len(changes), 5)
             self.assertGreater(np.diff(changes).min(), 30, plan["kind"])                       # one frame each, no dissolve
+            if plan["kind"] == "loop":
+                self.assertEqual([c + 1 for c in changes[:6]], [52, 112, 151, 203, 263, 302])        # to the frame
 
     def test_loop_point_finds_the_period_of_a_repeating_clip(self):
         import media
@@ -511,7 +515,7 @@ class FramesAndLooks(unittest.TestCase):
         bright = {"brightness": 140, "contrast": 30, "saturation": 80, "warmth": -5}
         self.assertFalse(compose.joinable(self._bg(a), self._bg(near, grade=bright)))         # other camera filter
         montage = self._bg(near)
-        montage["look"] = json.dumps(json.loads(montage["look"]) | {"cuts": [0.7, 1.4], "shots": [0, 2.1]})
+        montage["look"] = json.dumps(json.loads(montage["look"]) | {"cuts": [21, 42], "shots": [0, 63]})
         self.assertFalse(compose.joinable(self._bg(a), montage) or compose.joinable(montage, self._bg(a)))
 
     def test_reference_look_falls_back_to_reciter_then_account(self):

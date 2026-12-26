@@ -233,6 +233,17 @@ def grade_match(path: str, src: dict, target: dict, work: Path) -> str:
     return f"{first},{grade_filter(after, target)}" if after else first
 
 
+def look_for_cuts(con) -> None:
+    """Backgrounds stored before montages were told apart (26 December 2026) are looked at once."""
+    for b in con.execute("SELECT bg_id, path, look FROM backgrounds WHERE json_extract(look,'$.cuts') IS NULL").fetchall():
+        try:
+            found = media.cuts(Path(b["path"]))
+        except (OSError, subprocess.SubprocessError):
+            continue                                # damaged: drop_damaged deals with it once it is chosen
+        with db.tx(con):
+            con.execute("UPDATE backgrounds SET look=? WHERE bg_id=?", (json.dumps(json.loads(b["look"]) | found), b["bg_id"]))
+
+
 def plan_picture(con, audio: dict, cfg, rng: random.Random, step: int = 0) -> dict | None:
     if audio["own_picture"] and audio["own_judged"] and audio["uses"] == 0 and Path(audio["own_picture"]).exists():
         return {"kind": "own", "clips": [audio["own_picture"]], "ids": ["own"], "why": "the post's own picture"}
@@ -288,7 +299,7 @@ def plan_picture(con, audio: dict, cfg, rng: random.Random, step: int = 0) -> di
             plans.append((2, rank, {"kind": "joined", "clips": [c["path"] for c in chain] * 2, "grades": grades * 2,
                                     "ids": [c["bg_id"] for c in chain], "why": f"{note}; {len(chain)} clips joined, twice"}))
         if shots := _look(b["look"]).get("shots"):
-            times = math.ceil(need / (shots[1] - shots[0]))
+            times = math.ceil(video_edges.total_frames(audio["duration"]) / (shots[1] - shots[0]))
             if times <= MAX_LOOPS:
                 plans.append((times, rank, {"kind": "loop", "clips": [b["path"]], "ids": [b["bg_id"]],
                                             "shots": shots, "why": f"{note}; montage played {times}x"}))
@@ -314,7 +325,7 @@ def picture_track(plan: dict, work: Path, seconds: float) -> tuple[list[str], st
         # Its frame zero belongs to the first moment of the sound, which starts video_edges.START in:
         # until then, under the brightening, the first moments run backwards up to that frame.
         lead = video_edges.START
-        again = (f"concat=n=2:v=1,fps={media.FPS}," if media.cuts(Path(clips[0])) else       # a montage has no dissolves
+        again = (f"concat=n=2:v=1,fps={media.FPS}," if media.cuts(Path(clips[0]))["cuts"] else       # a montage has no dissolves
                  f"xfade=transition=fade:duration={FADE}:offset={lead + length - FADE:.3f},")
         return ["-i", clips[0]], (f"[0:v]fps={media.FPS},settb=AVTB,split=3[pre][one][two];"
                                   f"[pre]trim=0:{lead},setpts=PTS-STARTPTS,reverse,fps={media.FPS},settb=AVTB[back];"
@@ -323,7 +334,7 @@ def picture_track(plan: dict, work: Path, seconds: float) -> tuple[list[str], st
     elif plan["kind"] == "loop":
         unit = work / "unit.mp4"
         if plan.get("shots"):
-            media.run(["-i", clips[0], "-vf", "trim={}:{},setpts=PTS-STARTPTS".format(*plan["shots"]), *enc, str(unit)])
+            media.run(["-i", clips[0], "-vf", "trim=start_frame={}:end_frame={},setpts=PTS-STARTPTS".format(*plan["shots"]), *enc, str(unit)])
             return ["-stream_loop", "-1", "-i", str(unit)], "[0:v]", 1
         T, d = plan["loop_end"], FADE
         # unit = A[d:T] with its last d seconds dissolving into A[0:d]; it ends on A[d],
@@ -457,6 +468,7 @@ def make_one(con, rng: random.Random | None = None) -> dict | None:
     audios = pick_audios(con, cfg)
     if not audios:
         return None
+    look_for_cuts(con)
     # The first audio a picture can be found for: an audio with its own picture can go
     # while the others wait for backgrounds.
     failed = set()

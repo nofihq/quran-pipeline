@@ -144,6 +144,13 @@ class Posting(unittest.TestCase):
         self.assertEqual(self.rows("platform='youtube'")[0]["sent_bytes"], sent["youtube"][1])
         self.assertEqual(list((self.dir / "flow" / "work").iterdir()), [])
 
+    def test_a_video_that_cannot_be_made_upright_does_not_hold_up_youtube(self):
+        self.ready(3)
+        wide = lambda path: {"video": (1920, 1080) if path.name == "v1.mp4" else (1080, 1920)}  # noqa: E731
+        with mock.patch.object(media, "probe", side_effect=wide), mock.patch.object(media, "upright", side_effect=RuntimeError("no space")):
+            self.run_until(86400)
+        self.assertEqual({r["render_id"]: r["state"] for r in self.rows("platform='youtube'")}, {"v1": "failed", "v2": "posted", "v3": "posted"})
+
     def test_the_coming_days_are_filled_and_become_public_by_themselves(self):
         self.ready(20)
         self.run_until(86400)
