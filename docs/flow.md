@@ -190,7 +190,9 @@ recording success. A local draft does not prove a remote copy exists.
   else one long-enough background, else a seamless self-loop (1 s dissolve at
   the point closest to the first frame), else backgrounds joined by dissolves
   only when they match in shape, CLIP similarity (≥ 0.88) and colour grade
-  (brightness, contrast, saturation, warmth). An audio/background pairing is
+  (brightness, contrast, saturation, warmth). A clip that already changes its picture by itself
+  (a photo montage, `media.cuts`) is never joined and never dissolves: it plays alone and repeats
+  with a straight cut between whole pictures, three times at most. An audio/background pairing is
   used once; audio rests 30 days and backgrounds 14 days between uses.
   The picture keeps its creator's colours and brightness. Only a soft patch right
   behind the titles has its highlights lowered, by `look.word_shade` (0 off, 0.25
@@ -296,3 +298,5 @@ recording success. A local draft does not prove a remote copy exists.
   Missing or changed files are marked failed before upload.
 - **Cover.** Videos open on black, so the brightest, clearest of nine moments is asked for
   as the cover. YouTube picks its own frame for Shorts.
+  YouTube makes Shorts of upright and square files only, so it gets a landscape video in the middle
+  of a black 1080x1920 frame, which is how a phone shows it anyway.

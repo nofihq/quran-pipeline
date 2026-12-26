@@ -20,6 +20,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -257,8 +258,9 @@ def _hand_over(con, cfg: dict, platform: str, render: dict, slot: datetime, now:
         sent = True
 
     try:
-        video = Path(render["path"])
-        with awake():
+        with awake(), _shaped(platform, Path(render["path"])) as video:
+            with db.tx(con):
+                con.execute("UPDATE posts SET sent_bytes=? WHERE render_id=? AND platform=?", (video.stat().st_size, *key))
             remote = _api(platform).publish(platform, video, render["caption"], None if now else slot, cover(video, render["duration"]), sending,
                                             **cfg["publish"].get(platform, {}))
         state, error, tries, user = "scheduled", None, 0, False
@@ -278,6 +280,20 @@ def _hand_over(con, cfg: dict, platform: str, render: dict, slot: datetime, now:
     return {"platform": platform, "render": render["render_id"], "state": state, "error": error}
 
 
+@contextmanager
+def _shaped(platform: str, video: Path):
+    """The file as this platform wants it. YouTube makes Shorts of upright and square videos only: a
+    landscape one becomes an ordinary video that the Shorts feed never shows."""
+    import media
+    if platform != "youtube" or (size := media.probe(video)["video"])[0] <= size[1]:
+        yield video
+        return
+    (db.DATA / "work").mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=db.DATA / "work", prefix="upright-") as d:
+        media.upright(video, copy := Path(d) / video.name)
+        yield copy
+
+
 def _settle(con, platform: str) -> None:
     """What became of the videos handed over: those whose answer never came, and those whose time has come."""
     api, now = _api(platform), time.time()
@@ -291,7 +307,7 @@ def _settle(con, platform: str) -> None:
         try:
             if r["state"] == "pending":
                 known = {k[0] for k in con.execute("SELECT remote_id FROM posts WHERE platform=? AND remote_id IS NOT NULL", (platform,))}
-                remote = api.find(r["remote_id"], r["bytes"]) if platform == "youtube" else \
+                remote = api.find(r["remote_id"], r["sent_bytes"] or r["bytes"]) if platform == "youtube" else \
                     api.find(platform, r["remote_id"], r["caption"], r["clicked_at"], known)
                 if not remote and now - r["clicked_at"] < 900:
                     continue                   # it may still turn up

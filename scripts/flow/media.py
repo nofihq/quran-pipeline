@@ -154,6 +154,12 @@ def picture(src: Path, dst: Path, start: float, end: float, size) -> None:
          "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-movflags", "+faststart", str(dst)])
 
 
+def upright(src: Path, dst: Path) -> None:
+    """A landscape video in the middle of a black 1080x1920 frame: what a phone shows of it anyway."""
+    run(["-i", str(src), "-vf", f"scale={W}:-2,pad={W}:{H}:0:(oh-ih)/2:black,setsar=1", "-c:v", "libx264", "-preset", "medium",
+         "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", str(dst)])
+
+
 def small_frames(path: Path, fps: float = 5.0, w: int = 48, h: int = 85, gray: bool = True) -> np.ndarray:
     pix = "gray" if gray else "rgb24"
     raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-vf", f"fps={fps},scale={w}:{h}",
@@ -184,6 +190,41 @@ def loop_point(path: Path, duration: float, fade: float = 1.0) -> float | None:
     if best is None or best_err > 18.0:
         return None
     return min(duration, (best + 1) / fps)
+
+
+def cuts(path: Path) -> list[float]:
+    """The moments (s) a clip changes to another picture by itself, as photo montages do. A jump
+    in one frame counts only when the picture itself is another one afterwards: a sun flare, a
+    flicker or a shaken camera leaves it alike (0.8 and more; real changes measured under 0.8)."""
+    f = small_frames(path, fps=FPS, w=32, h=32)
+    if len(f) < 8:
+        return []
+    step = np.abs(np.diff(f, axis=0)).mean(axis=(1, 2))
+    out = []
+    for i, d in enumerate(step):
+        near = np.r_[step[max(0, i - 6): i], step[i + 1: i + 7]]
+        if d <= 4 or d < near.max() or d <= 5 * np.median(near) + 2:
+            continue
+        before, after = f[max(0, i - 2)].ravel(), f[min(len(f) - 1, i + 3)].ravel()
+        if min(before.std(), after.std()) < 1 or np.corrcoef(before, after)[0, 1] < 0.8:
+            out.append(round((i + 1) / FPS, 3))
+    return out
+
+
+def whole_shots(path: Path, at: list[float], duration: float) -> tuple[float, float]:
+    """The part of a montage that can be played again and again with straight cuts: no half
+    pictures at its ends, and not the same picture last and first."""
+    edges = [0.0, *at, duration]
+    usual = float(np.median(np.diff(edges)))
+    first, last = 0, len(edges) - 1
+    if len(at) >= 3:
+        first += edges[1] - edges[0] < 0.6 * usual
+        last -= edges[-1] - edges[-2] < 0.6 * usual
+        f = small_frames(path, fps=FPS, w=32, h=32)
+        shot = lambda n: f[min(len(f) - 1, round((edges[n] + edges[n + 1]) / 2 * FPS))].ravel()  # noqa: E731
+        if last - first > 2 and np.corrcoef(shot(first), shot(last - 1))[0, 1] > 0.95:
+            last -= 1
+    return round(edges[first], 3), round(edges[last], 3)
 
 
 def look(path: Path) -> dict:

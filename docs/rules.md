@@ -125,6 +125,7 @@ If you unfollow an account, its unposted pieces are deleted.
 | The background closest to the recitation's original video is chosen, by what it shows, its brightness and its warmth. If the original's look is unknown, the reciter's or account's other videos stand in; if those are unknown too, any background will do. | The picture should suit the recitation. | Fixed |
 | A recitation with no good match waits while another one has a match. If none has, the rules are loosened one step at a time (see below). | A better picture may arrive, but a posting time should not stay empty. | Fixed: `STEPS` in [compose.py](../scripts/flow/compose.py) |
 | Short clips are looped, or joined with clips that look alike. If nothing can fill the time, no video is made yet. | No sudden changes of picture. | Fixed |
+| A clip that already jumps between pictures by itself (a photo montage) is never joined with another one. It plays alone, and repeats at most three times with a straight cut. | A soft transition between hard ones looks wrong. | Fixed |
 | The reciter is named from the account, the caption, a copy of the post, the voice or the comments. If they are unsure, no name is shown. | A missing name is better than a wrong one. | `reciter.by_voice`, `comments.enabled` |
 | A finished video with the wrong size, length or sound is thrown away. | Only whole videos are kept. | Fixed |
 | Making stops when enough videos are ready. | Saves disk. | `buffer_ready_posts` |

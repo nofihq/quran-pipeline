@@ -310,10 +310,13 @@ def _keep_background(con, item, src: Path, info: dict, cfg) -> None:
     shutil.move(tmp, dst)
     got = media.probe(dst)
     dur = got["duration"]
+    look, at = media.look(dst), media.cuts(dst)
+    if at:
+        look |= {"cuts": at, "shots": media.whole_shots(dst, at, dur)}
     with db.tx(con):
         con.execute("INSERT OR IGNORE INTO backgrounds(bg_id,item_id,handle,path,duration,look,loop_end,bytes,"
                     "created_at,width,height) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                    (bg_id, item["item_id"], item["handle"], str(dst), dur, json.dumps(media.look(dst)),
+                    (bg_id, item["item_id"], item["handle"], str(dst), dur, json.dumps(look),
                      media.loop_point(dst, dur), dst.stat().st_size, time.time(), *got["video"]))
 
 

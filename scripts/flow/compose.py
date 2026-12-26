@@ -19,6 +19,8 @@ Then, in order:
    shape, CLIP similarity >= JOIN_SIM (JOIN_SIM_SAME for one creator's clips) and
    a colour grade close enough to correct; each joined clip is colour-matched to
    the first (brightness, contrast, saturation, warmth), the same account first.
+A clip that changes its picture by itself (a photo montage) is never joined with another
+and never dissolves: it plays alone, and repeats with a straight cut like its own.
 The plan with the fewest repeats wins: a loop plays at most MAX_LOOPS times, and a
 chain of 3+ joined clips may play twice through.
 A pairing of audio and background is rendered at most once, ever.
@@ -179,6 +181,8 @@ def target_look(con, audio: dict) -> tuple[np.ndarray | None, str]:
 
 
 def joinable(a: dict, b: dict) -> bool:
+    if _look(a["look"]).get("cuts") or _look(b["look"]).get("cuts"):
+        return False
     if (a["width"] > a["height"]) != (b["width"] > b["height"]):
         return False
     sim = float(np.dot(_embedding(a["vibe"]), _embedding(b["vibe"])))
@@ -283,7 +287,12 @@ def plan_picture(con, audio: dict, cfg, rng: random.Random, step: int = 0) -> di
         elif len(chain) >= 3 and 2 * total - FADE >= need and joinable(chain[-1], b):
             plans.append((2, rank, {"kind": "joined", "clips": [c["path"] for c in chain] * 2, "grades": grades * 2,
                                     "ids": [c["bg_id"] for c in chain], "why": f"{note}; {len(chain)} clips joined, twice"}))
-        if b["loop_end"] and b["loop_end"] >= 4.0:
+        if shots := _look(b["look"]).get("shots"):
+            times = math.ceil(need / (shots[1] - shots[0]))
+            if times <= MAX_LOOPS:
+                plans.append((times, rank, {"kind": "loop", "clips": [b["path"]], "ids": [b["bg_id"]],
+                                            "shots": shots, "why": f"{note}; montage played {times}x"}))
+        elif b["loop_end"] and b["loop_end"] >= 4.0:
             times = math.ceil(need / (b["loop_end"] - FADE))
             if times <= MAX_LOOPS:
                 plans.append((times, rank, {"kind": "loop", "clips": [b["path"]], "ids": [b["bg_id"]],
@@ -305,13 +314,18 @@ def picture_track(plan: dict, work: Path, seconds: float) -> tuple[list[str], st
         # Its frame zero belongs to the first moment of the sound, which starts video_edges.START in:
         # until then, under the brightening, the first moments run backwards up to that frame.
         lead = video_edges.START
+        again = (f"concat=n=2:v=1,fps={media.FPS}," if media.cuts(Path(clips[0])) else       # a montage has no dissolves
+                 f"xfade=transition=fade:duration={FADE}:offset={lead + length - FADE:.3f},")
         return ["-i", clips[0]], (f"[0:v]fps={media.FPS},settb=AVTB,split=3[pre][one][two];"
                                   f"[pre]trim=0:{lead},setpts=PTS-STARTPTS,reverse,fps={media.FPS},settb=AVTB[back];"
                                   f"[back][one]concat=n=2:v=1,fps={media.FPS},settb=AVTB[body];"
-                                  f"[body][two]xfade=transition=fade:duration={FADE}:offset={lead + length - FADE:.3f},"), 1
+                                  f"[body][two]{again}"), 1
     elif plan["kind"] == "loop":
-        T, d = plan["loop_end"], FADE
         unit = work / "unit.mp4"
+        if plan.get("shots"):
+            media.run(["-i", clips[0], "-vf", "trim={}:{},setpts=PTS-STARTPTS".format(*plan["shots"]), *enc, str(unit)])
+            return ["-stream_loop", "-1", "-i", str(unit)], "[0:v]", 1
+        T, d = plan["loop_end"], FADE
         # unit = A[d:T] with its last d seconds dissolving into A[0:d]; it ends on A[d],
         # which is where the next copy begins, so copies play end to end without a seam.
         graph = (f"[0:v]trim={d}:{T},setpts=PTS-STARTPTS[main];[0:v]trim=0:{d},setpts=PTS-STARTPTS[head];"

@@ -28,6 +28,7 @@ import youtube_api  # noqa: E402
 
 PLATFORMS = ["tiktok", "instagram", "youtube"]
 COVER = posting.cover
+PROBE = media.probe
 
 
 class Service:
@@ -89,6 +90,7 @@ class Posting(unittest.TestCase):
         for p in (mock.patch.object(db, "config", return_value=self.cfg), mock.patch("time.time", side_effect=lambda: self.now),
                   mock.patch.object(posting, "datetime", Clock), mock.patch.object(posting, "cover", return_value=5000),
                   mock.patch.object(posting, "awake"), mock.patch.object(posting, "online", return_value=True),
+                  mock.patch.object(media, "probe", return_value={"video": (1080, 1920)}),
                   mock.patch.object(posting, "_api", return_value=self.service),
                   mock.patch.object(db, "DATA", self.dir / "flow"), mock.patch.object(db, "ROOT", self.dir), mock.patch("builtins.print")):
             p.start()
@@ -118,6 +120,29 @@ class Posting(unittest.TestCase):
     def twice(self):
         seen = [(p["platform"], p["caption"]) for p in self.service.posts.values()]
         return len(seen) - len(set(seen))
+
+    def test_youtube_gets_a_landscape_video_upright(self):
+        """YouTube makes no Short of a landscape file, so its feed would never show it."""
+        self.ready()
+        path = Path(self.con.execute("SELECT path FROM renders").fetchone()[0])
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=white:s=1920x1080:d=1:r=30", "-f", "lavfi", "-i", "sine=d=1",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)], check=True)
+        self.con.execute("UPDATE renders SET bytes=?, sha256=?", (path.stat().st_size, media.sha256(path)))
+        sent, probe = {}, PROBE
+
+        def publish(platform, video, *a, **k):
+            grey = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-frames:v", "1", "-vf", "format=gray", "-f", "rawvideo", "-"],
+                                  capture_output=True, check=True).stdout
+            sent[platform] = probe(video), video.stat().st_size, grey
+            return Service.publish(self.service, platform, video, *a, **k)
+        with mock.patch.object(media, "probe", side_effect=probe), mock.patch.object(self.service, "publish", side_effect=publish):
+            posting.step_publish(self.con)
+        self.assertEqual({p: s[0]["video"] for p, s in sent.items()}, {"tiktok": (1920, 1080), "instagram": (1920, 1080), "youtube": (1080, 1920)})
+        self.assertTrue(sent["youtube"][0]["audio"])
+        rows = [sent["youtube"][2][y * 1080 + 540] for y in (100, 960, 1820)]
+        self.assertTrue(rows[0] < 20 and rows[1] > 200 and rows[2] < 20, rows)
+        self.assertEqual(self.rows("platform='youtube'")[0]["sent_bytes"], sent["youtube"][1])
+        self.assertEqual(list((self.dir / "flow" / "work").iterdir()), [])
 
     def test_the_coming_days_are_filled_and_become_public_by_themselves(self):
         self.ready(20)

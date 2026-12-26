@@ -90,7 +90,7 @@ The slow opening from black and the closing are set at the top of
 | `missed_slot_grace_minutes` | 120 | A time missed by more than this is made up for only if the next one is at least this far away. However long the computer was off, that is one video per platform. |
 | `schedule_days` | 7 | Videos are handed over this many days ahead, so they go out while the computer is off. Buffer's free plan holds ten at a time per account. 0 posts each one at its time instead. |
 | `give_up_days` | 14 | A video some platform has taken counts as finished after this, even if another never did. |
-| `hashtags` | five | Added to every caption. |
+| `hashtags` | five | Added to every caption. Never put two Arabic ones side by side: apps then show the `#` at the wrong word. |
 | `youtube.made_for_kids` | false | YouTube's audience question. |
 
 ## Reciter names

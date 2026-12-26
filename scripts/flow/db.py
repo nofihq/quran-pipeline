@@ -152,7 +152,8 @@ ADDED = {
                     "judged": "INTEGER NOT NULL DEFAULT 0",
                     "width": "INTEGER", "height": "INTEGER"},
     "posts": {"clicked_at": "REAL",      # when the request that can publish was sent; NULL: never
-              "remote_id": "TEXT"},      # the service's id of the upload while that is open, then of the post
+              "remote_id": "TEXT",       # the service's id of the upload while that is open, then of the post
+              "sent_bytes": "INTEGER"},  # size of the file that was sent, which can be a copy in another shape
     "accounts": {"uid": "TEXT",          # TikTok's own id: stays when the handle changes or is not reported
                  "missing_at": "REAL",   # first complete following list without this account
                  "short_at": "REAL"},    # first poll whose list stopped before the known posts

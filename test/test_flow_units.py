@@ -341,6 +341,36 @@ class Pictures(unittest.TestCase):
                                                 ":fontsize=34:x=(w-tw)/2:y=h*0.62")
         self.assertTrue(screen.look(texted, strict=True).has_text)
 
+    def test_a_montage_is_seen_and_a_flicker_is_not(self):
+        import media
+        # five pictures of 0.8 s, over and over, starting and ending in the middle of one
+        clip = self._clip("montage.mp4", "geq=lum='128+100*sin(6.28*(X/W*(1+mod(floor((T+0.6)/0.8),5))+Y/H*mod(floor((T+0.6)/0.8)*2,5)))':cb=128:cr=128", 7)
+        at = media.cuts(clip)
+        self.assertEqual(len(at), 9)
+        self.assertLess(abs(at[0] - 0.2), 0.05)
+        start, end = media.whole_shots(clip, at, 7.0)
+        self.assertLess(abs(start - 0.2), 0.05)
+        self.assertLess(abs((end - start) / 0.8 - round((end - start) / 0.8)), 0.1)            # whole pictures
+        self.assertNotEqual(round((end - start) / 0.8) % 5, 1)                                    # not the same one last and first
+        flicker = self._clip("flicker.mp4", "geq=lum='(60+40*sin(6.28*X/W))*(1+0.6*gt(mod(T,2),1))':cb=128:cr=128")
+        self.assertEqual(media.cuts(flicker), [])
+
+    def test_a_montage_repeats_with_straight_cuts(self):
+        import compose
+        import media
+        clip = self._clip("three.mp4", "geq=lum='128+100*sin(6.28*X/W*(1+floor(T/2)))':cb=128:cr=128")
+        at = media.cuts(clip)
+        self.assertEqual(len(at), 2)
+        plan = {"kind": "loop", "clips": [str(clip)], "shots": media.whole_shots(clip, at, 6.0)}
+        for plan, whole in ((plan, 15), ({"kind": "own", "clips": [str(clip)]}, 11)):
+            inputs, chain, _ = compose.picture_track(plan, self.dir, whole)
+            out = self.dir / f"{plan['kind']}.mp4"
+            media.run([*inputs, "-filter_complex", f"{chain}null[v]", "-map", "[v]", "-t", str(whole), str(out)])
+            f = media.small_frames(out, fps=30, w=32, h=32)
+            changes = np.flatnonzero(np.abs(np.diff(f, axis=0)).mean(axis=(1, 2)) > 5)
+            self.assertGreaterEqual(len(changes), 5)
+            self.assertGreater(np.diff(changes).min(), 30, plan["kind"])                       # one frame each, no dissolve
+
     def test_loop_point_finds_the_period_of_a_repeating_clip(self):
         import media
         # a moving bar with a 4 s period: the best seamless end is about a whole period
@@ -480,6 +510,9 @@ class FramesAndLooks(unittest.TestCase):
         self.assertFalse(compose.joinable(self._bg(a), self._bg(near, shape=(1920, 1080))))
         bright = {"brightness": 140, "contrast": 30, "saturation": 80, "warmth": -5}
         self.assertFalse(compose.joinable(self._bg(a), self._bg(near, grade=bright)))         # other camera filter
+        montage = self._bg(near)
+        montage["look"] = json.dumps(json.loads(montage["look"]) | {"cuts": [0.7, 1.4], "shots": [0, 2.1]})
+        self.assertFalse(compose.joinable(self._bg(a), montage) or compose.joinable(montage, self._bg(a)))
 
     def test_reference_look_falls_back_to_reciter_then_account(self):
         con = sqlite3.connect(":memory:")
