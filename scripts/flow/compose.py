@@ -91,12 +91,14 @@ def pick_audios(con, cfg) -> list[dict]:
                        "AND a.audio_id NOT IN (SELECT audio_id FROM renders WHERE state IN ('ready','draft')) "
                        "ORDER BY a.created_at DESC", (cfg["intake"]["max_seconds"], now, cool)).fetchall()
     made = db.recitals(con, "r.state<>'failed'")
+    # Shown or still to be shown: posting counts the rest from that day, which can be a week after the making.
+    shown = db.recitals(con, "r.render_id IN (SELECT render_id FROM posts WHERE state IN ('posted','unsure','scheduled','pending') AND COALESCE(posted_at,slot_at)>=?)", (cool,))
     out, newest = [], {}
     for a in map(dict, rows):
         newest.setdefault(a["item_id"], a["created_at"])
         # Followed accounts repost each other: any copy that was used counts as this one.
         copies = [m for m in made if same_recitation(a, m)]
-        if copies and copies[0]["made_at"] >= cool:
+        if copies and copies[0]["made_at"] >= cool or any(same_recitation(a, s) for s in shown):
             continue
         out.append({**a, "uses": max(a["uses"], len(copies))})
     latest = made[:cfg["buffer_ready_posts"]]

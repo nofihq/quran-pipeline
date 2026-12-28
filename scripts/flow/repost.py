@@ -187,10 +187,17 @@ def tag_repeats(con) -> int:
         else:
             keep.append(a)
     final = {r["audio_id"]: r["now"] for r in rows}
+    final = {k: final.get(first) or first for k, first in final.items()}           # the original may itself be a trimmed copy
+    # What an unfollowed account left is not used any more: a copy from a followed one takes its place.
+    gone = {r[0] for r in con.execute("SELECT i.item_id FROM items i JOIN accounts s USING(platform,handle) WHERE s.active=0")}
     for a in rows:
-        repeat_of = final.get(a["now"]) or a["now"]           # the original may itself be a trimmed copy
-        if repeat_of != a["repeat_of"]:
-            con.execute("UPDATE audio SET repeat_of=? WHERE audio_id=?", (repeat_of, a["audio_id"]))
+        copies = [b["audio_id"] for b in rows if final[b["audio_id"]] == a["audio_id"]] if a["item_id"] in gone else []
+        heir = next((b["audio_id"] for b in rows if b["audio_id"] in copies and b["item_id"] not in gone and b["duration"] <= longest), None)
+        if heir:
+            final.update({k: heir for k in (*copies, a["audio_id"])} | {heir: None})
+    for a in rows:
+        if final[a["audio_id"]] != a["repeat_of"]:
+            con.execute("UPDATE audio SET repeat_of=? WHERE audio_id=?", (final[a["audio_id"]], a["audio_id"]))
     return tagged
 
 

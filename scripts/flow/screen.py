@@ -28,7 +28,7 @@ import captions
 
 ROOT = Path(__file__).resolve().parents[2]
 FRAME_WIDTH = 540
-MAX_FRAMES = 40
+MAX_FRAMES = 120        # one a second in the longest post taken: a title can be up for two or three seconds only
 PROVIDER = "cpu (onnxruntime 4 threads)"
 
 # A text box counts when it is at least this tall (fraction of frame height) and this

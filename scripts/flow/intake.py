@@ -317,11 +317,15 @@ def _incomplete(con, row, posts: list[dict], known: int, limit: int, cfg) -> boo
     if not posts:
         return True
     have = con.execute("SELECT COUNT(*) FROM items WHERE platform='tiktok' AND handle=?", (row["handle"],)).fetchone()[0]
-    if not row["backfilled"] or known >= min(4, have) or len(posts) >= limit:
+    if not row["backfilled"]:          # the first long listing brought nothing but what the first look had shown
+        if known < len(posts) or len(posts) >= limit:
+            return False
+    elif known >= min(4, have) or len(posts) >= limit:
         return False
     # Pinned posts are old and always listed: a few known posts do not mean the page is whole.
     # After three days of asking, believe it: the old posts may be deleted.
-    return time.time() - (row["short_at"] or time.time()) < 3 * 86400
+    # An account that is only just new may have no more than that: it is asked at every run, so for hours only.
+    return time.time() - (row["short_at"] or time.time()) < (3 * 86400 if row["backfilled"] else 6 * 3600)
 
 
 def poll(con, handles: list[str] | None = None) -> dict:

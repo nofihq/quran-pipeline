@@ -654,6 +654,10 @@ class Reposts(unittest.TestCase):
         self.con.execute("DELETE FROM audio WHERE audio_id='a'")
         self.repost.tag_repeats(self.con)
         self.assertEqual(tags(), {"e": "b"})                              # the next copy takes its place
+        self.con.execute("INSERT INTO accounts(platform,handle,source,added_at,active) VALUES('tiktok','left','following',1,0)")
+        self.con.execute("INSERT INTO items(item_id,platform,handle,url,state,created_at,updated_at) VALUES('ib','tiktok','left','u','sorted',1,1)")
+        self.repost.tag_repeats(self.con)
+        self.assertEqual(tags(), {"b": "e"})                              # one that is not used any more stands for nothing
 
     def test_the_engine_is_not_run_on_a_repost_but_is_on_a_copy_of_a_held_clip(self):
         audio = Path(self.tmp.name) / "a.opus"
@@ -902,6 +906,14 @@ class FollowChanges(unittest.TestCase):
                 mock.patch.object(judge, "run_vibe", return_value={"/0.mp4": look(side), "/1.mp4": look(side), "/2.mp4": look([-x for x in side])}):
             judge.step(self.con)
         self.assertEqual([r[0] for r in self.con.execute("SELECT judged FROM backgrounds WHERE bg_id LIKE 'bg_' ORDER BY bg_id")], [2, 1, 1])
+        own = Path(self.tmp.name) / "own.mp4"                               # a post's own picture as well
+        own.write_bytes(b"123")
+        self.con.execute("UPDATE audio SET own_picture=?, own_judged=0, bytes=10 WHERE audio_id='P'", (str(own),))
+        with mock.patch.object(self.intake, "fetch_covers", return_value={}), mock.patch.object(judge, "FRAMES", Path(self.tmp.name) / "frames"), \
+                mock.patch.object(judge.media, "probe", return_value={"video": (1080, 1920)}), mock.patch.object(judge, "run_vibe", return_value={str(own): look(side)}):
+            judge.step(self.con)
+        self.assertEqual(tuple(self.con.execute("SELECT own_picture, bytes FROM audio WHERE audio_id='P'").fetchone()), (None, 7))
+        self.assertFalse(own.exists())
 
     def test_inactive_sources_do_not_get_optional_lookups(self):
         import judge
@@ -971,6 +983,13 @@ class FollowChanges(unittest.TestCase):
             self.con.execute("UPDATE accounts SET role='recitation' WHERE handle='new1'")
             run.step_poll_new(self.con)                                      # recognised: its popular posts
             self.assertEqual(listing.call_args.args[1], db.config()["intake"]["backfill_scan"])
+            self.assertEqual(self.intake.unfetched(self.con), ["new1"])      # nothing but what the first look had: cut off?
+            listing.return_value = [{"id": "500", "duration": 40}, {"id": "400", "duration": 40}]
+            run.step_poll_new(self.con)
+        self.assertEqual(self.intake.unfetched(self.con), [])
+        self.con.execute("UPDATE accounts SET backfilled=0, short_at=? WHERE handle='new1'", (time.time() - 7 * 3600,))
+        with mock.patch.object(self.intake, "list_posts", return_value=listing.return_value):
+            run.step_poll_new(self.con)                                      # asked for hours: it has no more
         self.assertEqual(self.intake.unfetched(self.con), [])
         self.assertEqual(run._last(self.con, "poll"), 0)                     # the full poll keeps its own clock
 
@@ -1600,6 +1619,49 @@ class Unattended(unittest.TestCase):
             self.con.execute("UPDATE accounts SET short_at=short_at-4*86400")              # asked for days: the old ones are gone
             self.assertEqual(intake.poll(self.con, ["acc"])["added"], 15)
         self.assertIsNone(self.con.execute("SELECT short_at FROM accounts").fetchone()[0])
+
+    def test_a_recitation_rests_from_the_day_it_was_shown(self):
+        import compose
+        self.account("acc")
+        self.audio("a", reciter="X", last_used_at=time.time() - 32 * 86400, uses=1)
+        self.ready("r-a", created=time.time() - 32 * 86400)
+        self.con.execute("UPDATE renders SET audio_id='a', state='expired'")
+        self.con.execute("INSERT INTO posts(render_id,platform,state,slot_at,posted_at) VALUES('r-a','tiktok','posted',?1,?1)", (time.time() - 26 * 86400,))
+        self.assertEqual(compose.pick_audios(self.con, self.cfg), [])                        # made 32 days ago, shown 26 days ago
+        self.con.execute("UPDATE posts SET slot_at=slot_at-5*86400, posted_at=posted_at-5*86400")
+        self.assertEqual([a["audio_id"] for a in compose.pick_audios(self.con, self.cfg)], ["a"])
+
+    def test_a_video_is_posted_with_the_name_the_library_has_now(self):
+        import posting
+        self.account("acc")
+        self.audio("a", reciter=None)
+        self.ready("r-a")
+        self.con.execute("UPDATE renders SET audio_id='a', caption='Surah X 2:286 | Wrong Name'")
+        row = dict(self.con.execute("SELECT * FROM renders").fetchone())
+        self.con.execute("INSERT INTO posts(render_id,platform,state) VALUES('r-a','instagram','pending')")
+        self.assertIn("Wrong Name", posting._named(self.con, row)["caption"])                # its upload is still looked for by that caption
+        self.con.execute("DELETE FROM posts")
+        self.assertNotIn("Wrong Name", posting._named(self.con, row)["caption"])
+        self.assertNotIn("Wrong Name", self.con.execute("SELECT caption FROM renders").fetchone()[0])
+
+    def test_a_following_list_that_stays_unreadable_is_told(self):
+        import posting
+        now = time.time()
+        add = lambda days, level: self.con.execute("INSERT INTO events(at,step,level,message) VALUES(?,'follow',?,'x')", (now - days * 86400, level))  # noqa: E731
+        add(5, "info")
+        for days in (3, 2, 1.5):
+            add(days, "error")
+        self.assertNotIn("following", posting.trouble(self.con))
+        add(0.5, "error")
+        self.assertIn("following", posting.trouble(self.con))
+        add(0.1, "info")
+        self.assertNotIn("following", posting.trouble(self.con))
+
+    def test_a_long_video_is_looked_at_every_second(self):
+        import screen
+        path = Path(self.tmp.name) / "long.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=108x192:d=100:r=5", str(path)], check=True)
+        self.assertGreaterEqual(len(screen.frames(path)[0]), 99)
 
     def test_one_recording_is_not_posted_twice_when_it_is_recognised_late(self):
         import posting

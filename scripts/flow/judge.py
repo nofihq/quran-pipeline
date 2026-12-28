@@ -136,7 +136,12 @@ def step(con, cover_limit: int = 40) -> dict:
                     db.log(con, "judge", f"background {ident} lies on its side; not used")
                 counts["backgrounds"] += 1
             elif kind == "own":
+                size = media.probe(Path(key))["video"]
                 con.execute("UPDATE audio SET own_judged=1 WHERE audio_id=?", (ident,))
+                if sideways(r["embedding"], size):          # backgrounds stand in
+                    con.execute("UPDATE audio SET own_picture=NULL, bytes=bytes-? WHERE audio_id=?", (Path(key).stat().st_size, ident))
+                    Path(key).unlink()
+                    db.log(con, "judge", f"the picture of {ident[:12]} lies on its side; not used")
                 counts["own pictures"] += 1
             else:
                 row = con.execute("SELECT audio_id FROM audio WHERE audio_id LIKE ?", (ident + "%",)).fetchone()

@@ -75,7 +75,7 @@ recording success. A local draft does not prove a remote copy exists.
   `background_accounts` still forces an account in, `ignore_accounts` keeps one out.
 - **Text on screen.** Text laid over the picture makes it unusable as a background; a
   street sign, a number plate, a game's health bar or a shop front in the scene does not.
-  RapidOCR's PP-OCR detector (CPU, about 0.3 s a frame, one frame a second, at most 40)
+  RapidOCR's PP-OCR detector (CPU, about 0.3 s a frame, one frame a second)
   finds text-like shapes. A recitation post's own picture is refused for any such shape in
   two frames, since its creator almost always adds subtitles. For a background account's
   clip, CLIP then looks at the picture around each shape and a small trained judge says

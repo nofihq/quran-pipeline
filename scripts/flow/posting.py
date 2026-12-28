@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import html
 import importlib
+import json
 import os
 import re
 import signal
@@ -84,6 +85,11 @@ def trouble(con) -> dict[str, str]:
     """What the user should know, by service; "following" when TikTok wants a new sign-in there, and "videos"
     when there has been nothing to post for days."""
     out = dict(con.execute("SELECT 'following', reason FROM paused LIMIT 1").fetchall())
+    # signed out, TikTok may show the public page and no list, without asking for a sign-in
+    n, first, last = con.execute("SELECT COUNT(*), MIN(at), MAX(at) FROM events WHERE step='follow' AND level='error' AND at>"
+                                 "COALESCE((SELECT MAX(at) FROM events WHERE step='follow' AND level<>'error'),0)").fetchone()
+    if n >= 3 and last - first > STUCK_AFTER:
+        out.setdefault("following", "the list of accounts you follow could not be read for two days")
     if db.config()["publish"]["enabled"]:
         for platform in db.config()["publish"]["platforms"]:
             for kind in ("post", "check"):
@@ -239,10 +245,25 @@ def step_publish(con) -> list[dict]:
                     if slot:
                         db.log(con, "publish", f"{platform} {slot:%d %b %H:%M}: no finished video ready", "warn" if missed else "info")
                     break
-                made.append(_hand_over(con, cfg, platform, dict(row), slot, now=bool(missed)))
+                made.append(_hand_over(con, cfg, platform, _named(con, dict(row)), slot, now=bool(missed)))
         except Exception as e:  # noqa: BLE001 - the other platforms go on
             _note(con, "post", platform, _said(e))
     return made
+
+
+def _named(con, render: dict) -> dict:
+    """The caption as the library knows it now: the reciter may have been found, or found wrong, since the video
+    was made. Not while an upload is unsettled, which is known again by its caption."""
+    import compose
+    import stock
+    audio = con.execute("SELECT * FROM audio WHERE audio_id=?", (render["audio_id"],)).fetchone()
+    if not audio or con.execute("SELECT 1 FROM posts WHERE render_id=? AND state='pending'", (render["render_id"],)).fetchone():
+        return render
+    now = compose.caption(dict(audio), stock.credits(con, json.loads(render["backgrounds"])))
+    if now != render["caption"]:
+        with db.tx(con):
+            con.execute("UPDATE renders SET caption=? WHERE render_id=?", (now, render["render_id"]))
+    return {**render, "caption": now}
 
 
 def _hand_over(con, cfg: dict, platform: str, render: dict, slot: datetime, now: bool) -> dict:

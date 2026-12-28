@@ -42,7 +42,7 @@ What each one decides, step by step, is in [the rules](rules.md).
 | `new_per_poll` | 15 | Newest posts read at each later look. |
 | `min_seconds`, `max_seconds` | 6, 130 | Shorter and longer posts are never downloaded. |
 | `max_download_mb` | 120 | Larger files are refused. |
-| `ignore_accounts` | none | Accounts to leave out even if you follow them. |
+| `ignore_accounts` | none | Accounts to take nothing new from, even if you follow them. What the library has of them stays; unfollow to remove that. |
 | `reprobe_days` | 30 | Days before an account with nothing useful gets another look. |
 
 ## Choosing and reusing: `sorting` and `library`
