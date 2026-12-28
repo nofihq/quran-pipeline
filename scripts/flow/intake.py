@@ -408,7 +408,8 @@ def poll(con, handles: list[str] | None = None) -> dict:
             con.execute("UPDATE accounts SET polled_at=?, short_at=NULL, backfilled=? WHERE platform='tiktok' AND handle=?",
                         (now, int(row["role"] in ("recitation", "background")), handle))
     if not handles and len(errors) > len(rows) / 2:      # no internet, or TikTok refuses: not a poll (tick asks again later)
-        raise RuntimeError(f"{len(errors)} of {len(rows)} accounts could not be listed")
+        import posting
+        raise RuntimeError(f"{len(errors)} of {len(rows)} accounts could not be listed" + ("" if posting.online() else ": no internet"))
     with db.tx(con):
         # Only a full poll moves the next one (run.tick reads the last "poll").
         db.log(con, "poll-new" if handles else "poll", f"{added} new posts listed from {len(rows)} accounts, {len(errors)} errors")

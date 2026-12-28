@@ -4,7 +4,7 @@ The decision this serves is "can this picture be reused as a clean background?".
 Text laid over the picture (subtitles, a handle, a logo) makes the answer no, whatever it
 says; a street sign or a lit shop front in the scene does not.
 
-Frames are sampled evenly (about one per second, at most MAX_FRAMES), scaled to
+Frames are sampled evenly (two per second, at most MAX_FRAMES), scaled to
 FRAME_WIDTH, and searched with RapidOCR's PP-OCR text detector, on the CPU (provider
 recorded in `PROVIDER`): it is small and leaves the GPU to the subtitle engine. The
 detector is language-blind and errs toward finding text. For a recitation post's own
@@ -17,6 +17,7 @@ and animals are all fine as backgrounds (the user's rule, 2026-12-20).
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -28,7 +29,7 @@ import captions
 
 ROOT = Path(__file__).resolve().parents[2]
 FRAME_WIDTH = 540
-MAX_FRAMES = 120        # one a second in the longest post taken: a title can be up for two or three seconds only
+MAX_FRAMES = 300        # two a second in the longest post taken: text that is up for one second is in two frames
 PROVIDER = "cpu (onnxruntime 4 threads)"
 
 # A text box counts when it is at least this tall (fraction of frame height) and this
@@ -86,7 +87,7 @@ def frames(path: Path, count: int | None = None) -> tuple[list[np.ndarray], dict
     if not video:
         return [], info
     duration = float(info["format"].get("duration") or video[0].get("duration") or 0)
-    n = count or max(1, min(MAX_FRAMES, int(duration)))
+    n = count or max(1, min(MAX_FRAMES, math.ceil(2 * duration)))
     w, h = int(video[0]["width"]), int(video[0]["height"])
     # The shorter side is scaled to FRAME_WIDTH: a landscape frame scaled to 540 px wide
     # left one-word captions too small to be found.

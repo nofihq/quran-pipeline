@@ -1644,24 +1644,68 @@ class Unattended(unittest.TestCase):
         self.assertNotIn("Wrong Name", posting._named(self.con, row)["caption"])
         self.assertNotIn("Wrong Name", self.con.execute("SELECT caption FROM renders").fetchone()[0])
 
+    def event(self, days, step, level, message="x"):
+        self.con.execute("INSERT INTO events(at,step,level,message) VALUES(?,?,?,?)", (time.time() - days * 86400, step, level, message))
+
     def test_a_following_list_that_stays_unreadable_is_told(self):
         import posting
-        now = time.time()
-        add = lambda days, level: self.con.execute("INSERT INTO events(at,step,level,message) VALUES(?,'follow',?,'x')", (now - days * 86400, level))  # noqa: E731
-        add(5, "info")
-        for days in (3, 2, 1.5):
-            add(days, "error")
-        self.assertNotIn("following", posting.trouble(self.con))
-        add(0.5, "error")
-        self.assertIn("following", posting.trouble(self.con))
-        add(0.1, "info")
-        self.assertNotIn("following", posting.trouble(self.con))
+        self.event(9, "follow", "info")
+        for days in (4, 3.5, 3, 2.5):
+            self.event(days, "follow", "error")
+        self.assertEqual(posting.trouble(self.con), {})
+        self.event(1, "follow", "error")
+        self.assertIn("could not be read", posting.trouble(self.con)["following"])
+        self.event(0.5, "follow", "warn")                               # read in part: another matter, told after a week
+        self.assertEqual(posting.trouble(self.con), {})
+        self.event(8, "follow", "warn")
+        self.assertIn("in part", posting.trouble(self.con)["following"])
+        self.event(0.1, "follow", "info")
+        self.assertEqual(posting.trouble(self.con), {})
 
-    def test_a_long_video_is_looked_at_every_second(self):
+    def test_an_intake_that_stands_still_is_told(self):
+        import posting
+        self.event(9, "sort", "info", "tiktok:1 -> background: clean picture")
+        def broken(days, message, step="work", level="warn"):
+            for d in days:
+                self.event(d, "gc", "info")
+                self.event(d, step, level, message)
+        broken([3 + n / 48 for n in range(20)], "x: HTTP 403")
+        broken([0.1], "x: HTTP 403")
+        self.assertEqual(posting.trouble(self.con), {})                  # the computer was off in between
+        broken([1 + n / 48 for n in range(30)], "no internet, leaving downloads queued")
+        self.con.execute("DELETE FROM events WHERE message LIKE '%403'")
+        self.assertEqual(posting.trouble(self.con), {})                  # no internet, or nothing but quiet accounts
+        self.event(5, "gc", "info")
+        broken([n / 48 for n in range(20)], "tiktok:2: HTTP 403")
+        self.assertEqual(posting.trouble(self.con), {})                  # one post that is gone
+        self.con.execute("DELETE FROM events WHERE message LIKE '%403'")
+        broken([3 + n / 48 for n in range(20)], "storage limit reached, leaving downloads queued")
+        self.assertEqual(posting.trouble(self.con), {})                  # there is room again
+        broken([n / 48 for n in range(20)], "storage limit reached, leaving downloads queued")
+        self.event(0.3, "sort", "info", "pexels:3 -> background: clean picture")
+        self.assertIn("storage limit", posting.trouble(self.con)["flow"])
+        self.event(0.2, "sort", "info", "tiktok:3 -> recitation: the same recording as tiktok:9")
+        self.assertIn("flow", posting.trouble(self.con))                 # that needed no engine
+        posting.looked_at(self.con, "flow")
+        self.assertEqual(posting.trouble(self.con), {})
+
+    def test_downloads_wait_for_the_internet_without_blame(self):
+        import intake
+        import posting
+        import repost
+        self.account("acc")
+        for n in range(3):
+            self.item(f"tiktok:n{n}", state="listed")
+        with mock.patch.object(intake, "fetch", side_effect=RuntimeError("no route")), mock.patch.object(posting, "online", return_value=False), \
+                mock.patch.object(repost, "backfill"):
+            run.step_work(self.con)
+        self.assertEqual({tuple(r) for r in self.con.execute("SELECT state, attempts, next_try_at, reason FROM items")}, {("listed", 0, 0, None)})
+
+    def test_a_long_video_is_looked_at_twice_a_second(self):
         import screen
         path = Path(self.tmp.name) / "long.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=108x192:d=100:r=5", str(path)], check=True)
-        self.assertGreaterEqual(len(screen.frames(path)[0]), 99)
+        self.assertGreaterEqual(len(screen.frames(path)[0]), 199)
 
     def test_one_recording_is_not_posted_twice_when_it_is_recognised_late(self):
         import posting

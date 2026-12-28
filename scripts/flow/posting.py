@@ -81,15 +81,35 @@ def _resting(con, kind: str, platform: str) -> bool:
     return bool(bad) and time.time() - bad[-1][0] < min(REST[1], REST[0] * 2 ** min(len(bad) - 1, 10)) - 300     # a tick may come early
 
 
+def _nothing_new(con) -> str | None:
+    """Why no new post has got through for a day of running time, over two days or more. The library lasts for
+    months, so posting alone would not show it. Runs are counted, as the computer may be off for days, and there
+    must be failures, as the followed accounts may just have been quiet."""
+    since = con.execute("SELECT MAX(at) FROM events WHERE step='flow-seen' OR step='sort' AND level='info' AND message LIKE 'tiktok:%' AND message NOT LIKE '%same recording as%' "
+                        "AND message NOT LIKE '%duplicate audio%'").fetchone()[0] or 0          # known recordings need no engine
+    runs, first, last = con.execute("SELECT COUNT(*), MIN(at), MAX(at) FROM events WHERE step='gc' AND level='info' AND at>?", (since,)).fetchone()
+    if runs < 48 or last - first < STUCK_AFTER:
+        return None
+    bad = con.execute("SELECT message, at FROM events WHERE at>? AND message NOT LIKE '%no internet%' AND (step IN ('poll','prescreen','work') AND level='error' "
+                      "OR step IN ('work','engine','captions') AND level='warn') ORDER BY at DESC", (since,)).fetchall()
+    # one post that is gone counts once, however often it is tried; and it must still be going on
+    many = len({m.split(": ")[0] if m.startswith("tiktok:") else at for m, at in bad}) >= 10
+    return bad[0][0] if many and last - bad[0][1] < 86400 else None
+
+
 def trouble(con) -> dict[str, str]:
-    """What the user should know, by service; "following" when TikTok wants a new sign-in there, and "videos"
-    when there has been nothing to post for days."""
+    """What the user should know, by service; "following" when TikTok wants a new sign-in there, "videos"
+    when there has been nothing to post for days, and "flow" when nothing new gets into the library."""
     out = dict(con.execute("SELECT 'following', reason FROM paused LIMIT 1").fetchall())
     # signed out, TikTok may show the public page and no list, without asking for a sign-in
-    n, first, last = con.execute("SELECT COUNT(*), MIN(at), MAX(at) FROM events WHERE step='follow' AND level='error' AND at>"
-                                 "COALESCE((SELECT MAX(at) FROM events WHERE step='follow' AND level<>'error'),0)").fetchone()
-    if n >= 3 and last - first > STUCK_AFTER:
-        out.setdefault("following", "the list of accounts you follow could not be read for two days")
+    for levels, days, what in ((("error",), 2, "could not be read for days"), (("error", "warn"), 7, "has been read only in part for a week, so unfollows are not seen")):
+        n, first, last = con.execute(
+            f"SELECT COUNT(*), MIN(at), MAX(at) FROM events WHERE step='follow' AND level<>'info' AND message NOT LIKE '%ERR_INTERNET_DISCONNECTED%' AND message NOT LIKE '%ERR_NAME_NOT_RESOLVED%' AND at>COALESCE("
+            f"(SELECT MAX(at) FROM events WHERE step='follow' AND level NOT IN ({','.join('?' * len(levels))})),0)", levels).fetchone()
+        if n >= 5 and last - first > days * 86400:
+            out.setdefault("following", f"the list of accounts you follow {what}")
+    if why := _nothing_new(con):
+        out["flow"] = f"nothing new has come into the library for days: {why}"
     if db.config()["publish"]["enabled"]:
         for platform in db.config()["publish"]["platforms"]:
             for kind in ("post", "check"):
@@ -120,6 +140,7 @@ popups = False      # only the real program (run.py) turns them on: tests and to
 NOTICE = {"buffer": ("TikTok and Instagram posting needs you", "Click to open Buffer."),
           "youtube": ("YouTube posting needs you", "Click to connect YouTube again."),
           "videos": ("No new Quran videos", "Click to see what went wrong."),
+          "flow": ("The Quran flow is stuck", "Click to see what went wrong."),
           "following": ("TikTok needs you", "Click to sign in. Your following list is read again when you close that window.")}
 
 
@@ -172,6 +193,8 @@ def looked_at(con, what: str) -> None:
             con.execute("DELETE FROM paused")
         if what == "videos":
             db.log(con, "post-any", "the user has seen to it")
+        if what == "flow":
+            db.log(con, "flow-seen", "the user has seen to it")
         for platform, service in SERVICE.items():
             for kind in ("post", "check") if service == what else ():
                 _note(con, kind, platform, "the user has seen to it", ok=True)

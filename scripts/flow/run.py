@@ -95,6 +95,7 @@ def step_work(con, limit: int = 1000) -> int:
     from concurrent.futures import ThreadPoolExecutor
     import engine_call
     import intake
+    import posting
     import repost
     import sort
     repost.backfill(con)
@@ -142,6 +143,9 @@ def step_work(con, limit: int = 1000) -> int:
                                     (str(e), time.time(), item["item_id"]))
                         db.log(con, "work", f"{item['item_id']}: {e}", "warn")
                 except Exception as e:  # noqa: BLE001 - one bad post must not stop the rest
+                    if not posting.online():      # not the post's fault: no try is counted
+                        db.log(con, "work", "no internet, leaving downloads queued", "warn")
+                        return done
                     failures += 1
                     intake.fail(con, item["item_id"], "work", f"{type(e).__name__}: {e}")
                     traceback.print_exc()
@@ -407,7 +411,7 @@ def main() -> None:
             try:
                 if what == "following":
                     browser.login(wait=1800)
-                elif what == "videos":
+                elif what in ("videos", "flow"):
                     subprocess.run(["xdg-open", str(db.DATA / "tick.log")], check=True)
                 elif what == "buffer":
                     subprocess.run(["xdg-open", __import__("buffer_api").SETTINGS], check=True)

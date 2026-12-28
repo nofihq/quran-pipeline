@@ -75,7 +75,7 @@ recording success. A local draft does not prove a remote copy exists.
   `background_accounts` still forces an account in, `ignore_accounts` keeps one out.
 - **Text on screen.** Text laid over the picture makes it unusable as a background; a
   street sign, a number plate, a game's health bar or a shop front in the scene does not.
-  RapidOCR's PP-OCR detector (CPU, about 0.3 s a frame, one frame a second)
+  RapidOCR's PP-OCR detector (CPU, about 0.3 s a frame, two frames a second)
   finds text-like shapes. A recitation post's own picture is refused for any such shape in
   two frames, since its creator almost always adds subtitles. For a background account's
   clip, CLIP then looks at the picture around each shape and a small trained judge says
@@ -294,7 +294,9 @@ recording success. A local draft does not prove a remote copy exists.
 - **Failures** never stop a platform for good, and one platform never holds up another. After a failure it rests
   30 minutes, twice as long each time, up to 6 hours. A video a service refuses three times goes last. You are told,
   once a day, only when you alone can help (a key or a connection has ended), when nothing has worked for
-  two days, or when there has been no new video for two days. No internet at all is not a failure.
+  two days, or when there has been no new video for two days. You are also told when nothing new gets into the
+  library although posts keep failing (counted over a day of running time, so a computer that is off does not
+  matter), or when the following list cannot be read. No internet at all is not a failure.
 - **One account per platform.** Videos go only to the accounts that were there at `connect`, known by their
   permanent id. `connect youtube` refuses another channel than before.
   Missing or changed files are marked failed before upload.
