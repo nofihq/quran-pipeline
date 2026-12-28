@@ -1611,11 +1611,11 @@ class Unattended(unittest.TestCase):
             self.con.execute("UPDATE renders SET audio_id=?, created_at=? WHERE render_id=?", (key, time.time(), f"r-{key}"))
         self.con.execute("INSERT INTO posts(render_id,platform,state,posted_at) VALUES('r-short','tiktok','posted',?)", (time.time(),))
         self.con.execute("UPDATE renders SET created_at=1 WHERE render_id='r-short'")        # made long ago, posted now
-        self.assertEqual(posting._next_video(self.con, "tiktok")["render_id"], "r-long")      # nothing says they are one
+        self.assertEqual(posting._next_video(self.con, "tiktok", datetime.now())["render_id"], "r-long")      # nothing says they are one
         self.con.execute("UPDATE audio SET repeat_of='long' WHERE audio_id='short'")         # the fingerprints do
-        self.assertIsNone(posting._next_video(self.con, "tiktok"))
+        self.assertIsNone(posting._next_video(self.con, "tiktok", datetime.now()))
         self.assertEqual(self.con.execute("SELECT state FROM renders WHERE render_id='r-long'").fetchone()[0], "failed")
-        self.assertEqual(posting._next_video(self.con, "instagram")["render_id"], "r-short")
+        self.assertEqual(posting._next_video(self.con, "instagram", datetime.now())["render_id"], "r-short")
 
     def test_a_rename_before_the_id_is_known_keeps_the_library(self):
         import intake

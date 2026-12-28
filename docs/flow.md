@@ -305,4 +305,5 @@ recording success. A local draft does not prove a remote copy exists.
   YouTube blocks a Short of over a minute for any copyright claim on its sound
   ([its rule](https://support.google.com/youtube/answer/15424877)); a claim on a shorter one only means it
   earns nothing. The claim comes after the upload, so each run looks for blocked videos among those
-  that wait, and gives their posting time to another one. That sound is not sent to YouTube again.
+  that wait and those of the last week, and gives a posting time that is still to come, or just passed, to
+  another video, one of under a minute if there is one, three times at most. That recitation is not sent to YouTube at over a minute again.

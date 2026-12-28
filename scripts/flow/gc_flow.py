@@ -75,7 +75,7 @@ def collect(con) -> dict:
         f"AND (p.state IN ('posted','unsure','claimed') OR p.attempts>=3) AND p.platform IN ({','.join('?' * len(ran))})) ORDER BY created_at DESC", ran)]
     with db.tx(con):
         con.execute(f"UPDATE renders SET state='posted', done_at=? WHERE state='ready' AND render_id NOT IN {unsettled} AND render_id IN "
-                    "(SELECT render_id FROM posts WHERE state IN ('posted','unsure') AND posted_at<?)", (now, now - cfg["publish"]["give_up_days"] * 86400))
+                    "(SELECT render_id FROM posts WHERE state IN ('posted','unsure','claimed') AND COALESCE(posted_at,slot_at)<?)", (now, now - cfg["publish"]["give_up_days"] * 86400))
         for render_id in waiting[2 * cfg["buffer_ready_posts"]:]:
             con.execute("UPDATE renders SET state='posted', done_at=? WHERE render_id=?", (now, render_id))
     # 2. posted videos past their keep window

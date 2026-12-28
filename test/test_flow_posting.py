@@ -169,13 +169,14 @@ class Posting(unittest.TestCase):
         due = self.rows(f"platform='youtube' AND state='scheduled' AND slot_at>{self.now}")[0]
         self.now = due["slot_at"] + 900                                       # its time has passed: YouTube calls it public
         self.ready(1)
-        self.con.execute("UPDATE renders SET backgrounds='[\"b\"]', audio_id=(SELECT audio_id FROM renders WHERE render_id=?) WHERE render_id='v3'", (due["render_id"],))
+        self.con.execute("UPDATE renders SET backgrounds='[\"b\"]', duration=80, audio_id=(SELECT audio_id FROM renders WHERE render_id=?) WHERE render_id='v3'", (due["render_id"],))
+        self.con.execute("INSERT INTO audio(audio_id,item_id,part,path,job_dir,duration,verses,surah,ayah_from,ayah_to,bytes,created_at,repeat_of) VALUES(?,'i',0,'p','j',80,'[]',1,1,1,1,0,NULL)", (due["render_id"],))
         self.ready(1)
         with mock.patch.object(self.service, "blocked", side_effect=lambda ids: [i for i in ids if i == due["remote_id"]]):
             posting.step_publish(self.con)
         state = {r["render_id"]: r["state"] for r in self.rows("platform='youtube'")}
         self.assertEqual((state[due["render_id"]], state["v3"], state["v4"]), ("claimed", "claimed", "scheduled"))
-        self.assertIn("v3", {r["render_id"] for r in self.rows("platform='tiktok'")})
+        self.assertIn(due["render_id"], {r["render_id"] for r in self.rows("platform='tiktok'")})
         # one that only YouTube is done with does not wait for the others for ever
         self.con.execute("DELETE FROM posts WHERE platform='tiktok'")
         self.con.execute("UPDATE renders SET state='ready'")
@@ -183,6 +184,59 @@ class Posting(unittest.TestCase):
         self.cfg["buffer_ready_posts"] = 1
         gc_flow.collect(self.con)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM renders WHERE state='ready'").fetchone()[0], 2)
+
+    def test_blocked_videos_do_not_use_up_a_posting_time_for_ever(self):
+        self.cfg["publish"].update(platforms=["youtube"], schedule_days=1)
+        self.ready(12)
+        self.con.execute("UPDATE renders SET duration=80 WHERE render_id NOT IN ('v9','v10')")
+        posting.step_publish(self.con)
+        slot = self.rows(f"state='scheduled' AND slot_at>{self.now}")[0]["slot_at"]
+        self.con.execute("INSERT INTO posts(render_id,platform,state,slot_at) VALUES('old','youtube','scheduled',?)", (slot + 9e6,))      # from before the API: no id
+        with mock.patch.object(self.service, "blocked", side_effect=list):
+            for _ in range(12):
+                posting.step_publish(self.con)
+        tried = [r["render_id"] for r in self.con.execute("SELECT render_id FROM posts WHERE slot_at=? ORDER BY clicked_at, rowid", (slot,))]
+        self.assertEqual(len(tried), 3)
+        self.assertEqual(tried[1], "v10")                                       # v9 made up for the time just missed: these two are short
+
+    def test_only_a_real_block_rules_out_the_verses_around_it(self):
+        self.cfg["publish"]["platforms"] = ["youtube"]
+        self.ready(3)
+        self.con.execute("UPDATE renders SET duration=80")
+        for n, verses in enumerate((["1:1", "1:2", "1:3", "1:4"], ["1:3", "1:4", "1:5", "1:6"], ["1:5", "1:6", "1:7"]), 1):
+            self.con.execute("INSERT INTO audio(audio_id,item_id,part,path,job_dir,duration,verses,reciter,surah,ayah_from,ayah_to,bytes,created_at) "
+                             "VALUES(?,?,0,'p','j',80,?,'One Reciter',1,1,7,1,0)", (f"v{n}", f"i{n}", json.dumps(verses)))
+        self.con.execute("INSERT INTO posts(render_id,platform,state,slot_at,remote_id) VALUES('v1','youtube','claimed',1,'gone')")
+        posting.step_publish(self.con)
+        self.assertEqual({r["render_id"]: r["state"] for r in self.rows()}, {"v1": "claimed", "v2": "claimed", "v3": "scheduled"})
+
+    def test_a_closed_posting_time_does_not_close_the_one_before(self):
+        self.cfg["publish"].update(platforms=["youtube"], schedule_days=1)
+        self.ready(9)
+        posting.step_publish(self.con)
+        a, b = self.rows(f"state='scheduled' AND slot_at>{self.now}")[:2]                      # 16:00 and 19:00
+        for r in ("x", "y"):
+            self.con.execute("INSERT INTO posts(render_id,platform,state,slot_at) VALUES(?,'youtube','claimed',?)", (r, b["slot_at"]))
+        self.now = a["slot_at"] + 300
+        with mock.patch.object(self.service, "blocked", side_effect=lambda ids: [i for i in ids if i in (a["remote_id"], b["remote_id"])]):
+            posting.step_publish(self.con)
+        self.assertEqual(len(self.rows(f"state='scheduled' AND slot_at={a['slot_at']}")), 1)
+        self.assertEqual(len(self.rows(f"state<>'claimed' AND slot_at={b['slot_at']}")), 0)
+
+    def test_a_claim_on_a_public_video_is_remembered(self):
+        self.cfg["publish"]["platforms"] = ["youtube"]
+        self.ready(2)
+        self.run_until(2 * 86400)
+        self.assertEqual({r["state"] for r in self.rows()}, {"posted"})
+        first = self.rows()[0]
+        self.ready(2)                                                          # both copies of the first one's recording, one of under a minute
+        self.con.execute("UPDATE renders SET duration=80 WHERE render_id='v3'")
+        self.con.execute("INSERT INTO audio(audio_id,item_id,part,path,job_dir,duration,verses,surah,ayah_from,ayah_to,bytes,created_at,repeat_of) VALUES(?,'i',1,'p','j',80,'[]',1,1,1,1,0,NULL)", (first["render_id"],))
+        self.con.execute("INSERT INTO audio(audio_id,item_id,part,path,job_dir,duration,verses,surah,ayah_from,ayah_to,bytes,created_at,repeat_of) VALUES(?,'i',2,'p','j',30,'[]',1,1,1,1,0,?)", ("v4", first["render_id"]))
+        self.con.execute("INSERT INTO audio(audio_id,item_id,part,path,job_dir,duration,verses,surah,ayah_from,ayah_to,bytes,created_at,repeat_of) VALUES('v3','i',0,'p','j',30,'[]',1,1,1,1,0,?)", (first["render_id"],))
+        with mock.patch.object(self.service, "blocked", side_effect=lambda ids: [i for i in ids if i == first["remote_id"]]):
+            posting.step_publish(self.con)
+        self.assertEqual({r["render_id"]: r["state"] for r in self.rows()}, {"v1": "claimed", "v2": "posted", "v3": "claimed", "v4": "scheduled"})
 
     def test_a_video_that_cannot_be_made_upright_does_not_hold_up_youtube(self):
         self.ready(3)
@@ -385,7 +439,7 @@ class Posting(unittest.TestCase):
         (self.dir / "v2.mp4").unlink()
         real = media.sha256
         with mock.patch.object(media, "sha256", side_effect=lambda p: (_ for _ in ()).throw(PermissionError()) if p.name == "v3.mp4" else real(p)):
-            self.assertEqual(posting._next_video(self.con, "tiktok")["render_id"], "v4")
+            self.assertEqual(posting._next_video(self.con, "tiktok", datetime.fromtimestamp(self.now))["render_id"], "v4")
 
     def test_posting_off_does_nothing(self):
         self.ready()
