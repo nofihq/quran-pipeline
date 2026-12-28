@@ -72,7 +72,7 @@ def step(con, now: bool = False) -> int:
 
 
 def _queue(con, site: str, key: str, cfg: dict) -> int:
-    waiting = con.execute("SELECT (SELECT COUNT(*) FROM backgrounds WHERE handle=? AND uses=0) + "
+    waiting = con.execute("SELECT (SELECT COUNT(*) FROM backgrounds WHERE handle=? AND uses=0 AND judged<2) + "
                           "(SELECT COUNT(*) FROM items WHERE handle=? AND state='listed')",
                           (handle(site), handle(site))).fetchone()[0]
     want = min(cfg["new_per_day"], cfg["keep_unused"] - waiting)

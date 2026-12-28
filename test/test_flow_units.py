@@ -469,6 +469,20 @@ class FramesAndLooks(unittest.TestCase):
         self.assertEqual(media.frame_for((1080, 1920)), (1080, 1920))
         self.assertEqual(media.frame_for((720, 720)), (1080, 1920))
 
+    def test_a_picture_fills_the_frame_without_being_stretched(self):
+        with tempfile.TemporaryDirectory() as d:
+            for size, full in (((1440, 1080), True), ((1080, 1440), True), ((1920, 1080), True), ((1080, 1080), False)):
+                src, dst, (w, h) = Path(d) / "s.mp4", Path(d) / "d.mp4", size
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=gray:s={w}x{h}:d=0.4:r=30", "-vf",
+                                f"drawbox=x={w // 2 - 100}:y={h // 2 - 100}:w=200:h=200:color=white:t=fill,noise=alls=40:allf=t", "-pix_fmt", "yuv420p", str(src)], check=True)
+                media.picture(src, dst, 0, 0.3, size)
+                fw, fh = media.frame_for(size)
+                f = media.small_frames(dst, w=fw // 4, h=fh // 4)[0]
+                edge = np.r_[f[:20].ravel(), f[-20:].ravel()] if fh > fw else np.c_[f[:, :20], f[:, -20:]].ravel()
+                self.assertEqual(bool(edge.std() > 1.5), full, size)                                   # a blurred copy has no grain
+                box = f > 190
+                self.assertLess(abs(box.any(0).sum() - box.any(1).sum()), 6, size)                         # the square is still a square
+
     def test_landscape_subtitles_keep_their_share_of_the_width_and_stay_centred(self):
         out = compose.reframe_ass(self.ASS, (1920, 1080))
         self.assertIn("PlayResX: 1080", out)                      # libass scales the script to the frame

@@ -59,6 +59,9 @@ class Service:
             raise KeyboardInterrupt
         return post_id
 
+    def blocked(self, ids):
+        return []
+
     def state(self, post_id):
         p = self.posts.get(post_id)
         return ("gone", "") if not p else ("posted", "https://x/" + post_id) if p["at"] <= self.clock() else ("scheduled", "")
@@ -143,6 +146,43 @@ class Posting(unittest.TestCase):
         self.assertTrue(rows[0] < 20 and rows[1] > 200 and rows[2] < 20, rows)
         self.assertEqual(self.rows("platform='youtube'")[0]["sent_bytes"], sent["youtube"][1])
         self.assertEqual(list((self.dir / "flow" / "work").iterdir()), [])
+
+    def test_a_blocked_youtube_video_gives_its_time_to_another(self):
+        self.ready(3)
+        posting.step_publish(self.con)
+        first = self.rows(f"platform='youtube' AND state='scheduled' AND slot_at>{self.now}")[0]
+        self.ready(1)
+        with mock.patch.object(self.service, "blocked", side_effect=lambda ids: [i for i in ids if i == first["remote_id"]]):
+            posting.step_publish(self.con)
+        now = {r["render_id"]: (r["state"], r["slot_at"]) for r in self.rows("platform='youtube'")}
+        self.assertEqual((now[first["render_id"]][0], now["v4"]), ("claimed", ("scheduled", first["slot_at"])))
+        self.run_until(3 * 86400)
+        states = {r["render_id"]: r["state"] for r in self.rows("platform='youtube'")}
+        self.assertEqual(states, {k: "claimed" if k == first["render_id"] else "posted" for k in ("v1", "v2", "v3", "v4")})
+        self.assertEqual({r["state"] for r in self.rows("platform='tiktok'")}, {"posted"})
+        self.assertNotIn("youtube", posting.trouble(self.con))
+
+    def test_a_claim_right_after_the_posting_time_is_noticed_and_the_sound_not_sent_again(self):
+        self.cfg["publish"]["platforms"] = ["youtube", "tiktok"]
+        self.ready(2)
+        posting.step_publish(self.con)
+        due = self.rows(f"platform='youtube' AND state='scheduled' AND slot_at>{self.now}")[0]
+        self.now = due["slot_at"] + 900                                       # its time has passed: YouTube calls it public
+        self.ready(1)
+        self.con.execute("UPDATE renders SET backgrounds='[\"b\"]', audio_id=(SELECT audio_id FROM renders WHERE render_id=?) WHERE render_id='v3'", (due["render_id"],))
+        self.ready(1)
+        with mock.patch.object(self.service, "blocked", side_effect=lambda ids: [i for i in ids if i == due["remote_id"]]):
+            posting.step_publish(self.con)
+        state = {r["render_id"]: r["state"] for r in self.rows("platform='youtube'")}
+        self.assertEqual((state[due["render_id"]], state["v3"], state["v4"]), ("claimed", "claimed", "scheduled"))
+        self.assertIn("v3", {r["render_id"] for r in self.rows("platform='tiktok'")})
+        # one that only YouTube is done with does not wait for the others for ever
+        self.con.execute("DELETE FROM posts WHERE platform='tiktok'")
+        self.con.execute("UPDATE renders SET state='ready'")
+        self.con.execute("UPDATE posts SET state='claimed'")
+        self.cfg["buffer_ready_posts"] = 1
+        gc_flow.collect(self.con)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM renders WHERE state='ready'").fetchone()[0], 2)
 
     def test_a_video_that_cannot_be_made_upright_does_not_hold_up_youtube(self):
         self.ready(3)
@@ -578,6 +618,10 @@ class Services(unittest.TestCase):
             self.assertNotIsInstance(e.exception, (remote.NotNow, remote.Refused, remote.NeedsUser))
 
     def test_what_became_of_a_youtube_video(self):
+        claim = lambda n, how="blocked": {"id": n, "contentDetails": {"regionRestriction": {how: ["US"] * (240 if n == "all" else 2)}}}  # noqa: E731
+        with mock.patch.object(youtube_api, "_token", return_value="t"), mock.patch.object(requests, "get", return_value=Answer(body={"items": [
+                claim("all"), claim("two"), claim("few", "allowed"), {"id": "free", "contentDetails": {}}]})):
+            self.assertEqual(youtube_api.blocked(["all", "two", "few", "free"]), ["all", "few"])
         for status, wanted in (({"privacyStatus": "public", "uploadStatus": "processed"}, "posted"), ({"privacyStatus": "public", "uploadStatus": "uploaded"}, "scheduled"), ({"privacyStatus": "private"}, "scheduled"),
                                ({"privacyStatus": "private", "uploadStatus": "rejected", "rejectionReason": "duplicate"}, "failed")):
             with mock.patch.object(youtube_api, "_token", return_value="t"), mock.patch.object(requests, "get", return_value=Answer(body={"items": [{"status": status}]})):

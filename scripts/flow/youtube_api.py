@@ -147,6 +147,21 @@ def state(video_id: str) -> tuple[str, str]:
     return "scheduled", ""
 
 
+def blocked(ids: list[str]) -> list[str]:
+    """Those of these videos that hardly any country can play, because of a claim on their sound."""
+    out = []
+    for i in range(0, len(ids), 50):
+        r = requests.get(f"{API}/videos", params={"part": "contentDetails", "id": ",".join(ids[i:i + 50])}, timeout=60,
+                         headers={"Authorization": f"Bearer {_token()}"})
+        if r.status_code != 200:
+            raise _refused(r)
+        for v in r.json().get("items") or []:
+            where = v["contentDetails"].get("regionRestriction") or {}
+            if len(where.get("blocked") or []) > 125 or len(where.get("allowed", range(250))) < 125:      # of about 250
+                out.append(v["id"])
+    return out
+
+
 def find(upload: str, size: int) -> str | None:
     """What became of an upload whose answer never came: its id, or None when the file did not get there whole."""
     r = requests.put(upload, timeout=60, headers={"Authorization": f"Bearer {_token()}", "Content-Length": "0", "Content-Range": f"bytes */{size}"})

@@ -146,6 +146,8 @@ recording success. A local draft does not prove a remote copy exists.
   the letter model confirms a word outside the call to prayer in that run,
   intake saves the source for review. This evidence cannot approve subtitles.
   Treat passage guesses on held jobs as unverified.
+- **A picture fills the frame.** A 4:3 or 3:4 clip is enlarged and loses its edges; nothing is ever
+  stretched. Only a very different shape, such as a square, sits over a blurred copy of itself.
 - **What a picture shows** never rules it out: people, crowds, mosques, animals
   and scenery are all fine. Only burned-in text does. CLIP ViT-L/14 (pinned
   revision, GPU) reads each picture's look from 8 frames, used to match and join
@@ -300,3 +302,7 @@ recording success. A local draft does not prove a remote copy exists.
   as the cover. YouTube picks its own frame for Shorts.
   YouTube makes Shorts of upright and square files only, so it gets a landscape video in the middle
   of a black 1080x1920 frame, which is how a phone shows it anyway.
+  YouTube blocks a Short of over a minute for any copyright claim on its sound
+  ([its rule](https://support.google.com/youtube/answer/15424877)); a claim on a shorter one only means it
+  earns nothing. The claim comes after the upload, so each run looks for blocked videos among those
+  that wait, and gives their posting time to another one. That sound is not sent to YouTube again.

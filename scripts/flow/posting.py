@@ -6,6 +6,7 @@ own id, so what became of it is asked, never guessed.
 
 A row in `posts` goes: pending -> scheduled -> posted. "failed" is tried again. "unsure" is not:
 the service says it did not go out, or the user removed it, and a second try could be a second post.
+"claimed" is one that YouTube blocks for its sound: its posting time goes to another video.
 
 Nothing here ever stops for good. A failure is tried again, later each time, and the user is told
 only when they alone can help, or when nothing has worked for two days.
@@ -189,7 +190,7 @@ def _missed(con, cfg: dict, platform: str, now: datetime) -> datetime | None:
     """The last posting time, when nothing went out for it: it is made up for now. Not when the computer
     was off for longer and the next one is near: no two in a row."""
     slot = next(iter(due_slots(cfg, now, platform)), None)
-    if not slot or con.execute("SELECT 1 FROM posts WHERE platform=? AND state<>'failed' AND (slot_at BETWEEN ? AND ? OR posted_at BETWEEN ? AND ?)",
+    if not slot or con.execute("SELECT 1 FROM posts WHERE platform=? AND state NOT IN ('failed','claimed') AND (slot_at BETWEEN ? AND ? OR posted_at BETWEEN ? AND ?)",
                                (platform, *(slot.timestamp(), now.timestamp() + 3600) * 2)).fetchone():
         return None
     grace = timedelta(minutes=cfg["publish"]["missed_slot_grace_minutes"])
@@ -302,6 +303,8 @@ def _settle(con, platform: str) -> None:
     api, now = _api(platform), time.time()
     with db.tx(con):                           # the run lock is held: one without a request was cut off before it
         con.execute("UPDATE posts SET state='failed', error='interrupted before it was sent' WHERE platform=? AND state='pending' AND clicked_at IS NULL", (platform,))
+    if platform == "youtube":
+        _free_blocked(con, api)
     rows = con.execute("SELECT p.*, r.caption, r.bytes FROM posts p JOIN renders r USING(render_id) WHERE p.platform=? AND "
                        "(p.state='pending' OR p.state='scheduled' AND p.slot_at<?) ORDER BY p.slot_at", (platform, now - LOOK_AFTER)).fetchall()
     for r in rows:
@@ -350,6 +353,20 @@ def _settle(con, platform: str) -> None:
                 _note(con, "post", platform, f"{r['render_id']}: handed over after all", ok=True)
 
 
+def _free_blocked(con, api) -> None:
+    """YouTube looks for claimed sound after the upload, and blocks a Short of over a minute for any claim."""
+    waiting = dict(con.execute("SELECT remote_id, render_id FROM posts WHERE platform='youtube' AND state='scheduled'").fetchall())
+    try:
+        blocked = api.blocked(list(waiting)) if waiting else []
+    except Exception as e:  # noqa: BLE001 - asked again
+        return _note(con, "check", "youtube", _said(e), user=isinstance(e, NeedsUser))
+    for video in blocked:
+        with db.tx(con):
+            con.execute("UPDATE posts SET state='claimed', error='blocked for its sound' WHERE render_id=? AND platform='youtube'", (waiting[video],))
+            _finish(con, waiting[video])
+            _note(con, "check", "youtube", f"{waiting[video]}: {video} is blocked for its sound; another video takes its time", ok=True)
+
+
 def _finish(con, render_id: str) -> None:
     """A video every platform is done with has done its work."""
     if all(con.execute("SELECT 1 FROM posts WHERE render_id=? AND platform=? AND state IN ('scheduled','posted','claimed','unsure')",
@@ -369,6 +386,13 @@ def _next_video(con, platform: str):
     shown = db.recitals(con, "r.render_id IN (SELECT render_id FROM posts WHERE platform=? AND state IN ('posted','unsure','scheduled') AND COALESCE(posted_at,slot_at)>=?)",
                         (platform, cool))
     for row in rows:
+        if con.execute("SELECT 1 FROM posts p JOIN renders r USING(render_id) WHERE p.platform=? AND p.state='claimed' AND r.audio_id=?",
+                       (platform, row["audio_id"])).fetchone():           # the same sound would be blocked again
+            with db.tx(con):
+                con.execute("INSERT INTO posts(render_id,platform,state,error) VALUES(?,?,'claimed','blocked before for its sound') ON CONFLICT(render_id,platform) "
+                            "DO UPDATE SET state='claimed',error=excluded.error", (row["render_id"], platform))
+                _finish(con, row["render_id"])
+            continue
         audio = con.execute("SELECT * FROM audio WHERE audio_id=?", (row["audio_id"],)).fetchone()
         if audio and any(compose.same_recitation(dict(audio), c) for c in shown):
             if not con.execute("SELECT 1 FROM posts WHERE render_id=? AND state<>'failed'", (row["render_id"],)).fetchone():

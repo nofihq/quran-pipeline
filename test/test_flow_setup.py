@@ -149,6 +149,11 @@ class Stock(Folder):
             with mock.patch.object(stock, "search") as search:
                 self.assertEqual(stock.step(self.con, now=True), 0)
                 search.assert_not_called()
+            self.con.execute("DELETE FROM items")
+            self.con.execute("INSERT INTO backgrounds(bg_id,item_id,handle,path,duration,look,judged,bytes,created_at) VALUES('b','i','stock:pexels','p',9,'{}',2,1,0)")
+            with mock.patch.object(stock, "search", return_value=[]) as search:       # a clip that cannot be used is no stock
+                stock.step(self.con, now=True)
+                search.assert_called()
 
     def test_failures_are_logged_without_the_key(self):
         self.cfg["stock"]["pixabay"] = True

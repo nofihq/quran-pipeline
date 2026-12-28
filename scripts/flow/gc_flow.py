@@ -72,7 +72,7 @@ def collect(con) -> dict:
     unsettled = "(SELECT render_id FROM posts WHERE state='pending')"
     waiting = [r[0] for r in con.execute(
         f"SELECT render_id FROM renders r WHERE state='ready' AND render_id NOT IN {unsettled} AND EXISTS (SELECT 1 FROM posts p WHERE p.render_id=r.render_id "
-        f"AND (p.state IN ('posted','unsure') OR p.attempts>=3) AND p.platform IN ({','.join('?' * len(ran))})) ORDER BY created_at DESC", ran)]
+        f"AND (p.state IN ('posted','unsure','claimed') OR p.attempts>=3) AND p.platform IN ({','.join('?' * len(ran))})) ORDER BY created_at DESC", ran)]
     with db.tx(con):
         con.execute(f"UPDATE renders SET state='posted', done_at=? WHERE state='ready' AND render_id NOT IN {unsettled} AND render_id IN "
                     "(SELECT render_id FROM posts WHERE state IN ('posted','unsure') AND posted_at<?)", (now, now - cfg["publish"]["give_up_days"] * 86400))

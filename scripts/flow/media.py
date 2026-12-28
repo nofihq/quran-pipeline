@@ -12,6 +12,7 @@ import numpy as np
 W, H = 1080, 1920          # portrait output (config/subtitle_style_v2.json resolution)
 LANDSCAPE = (1920, 1080)   # landscape output, for landscape pictures (fullscreen on a turned phone or a TV)
 FPS = 30
+FILL = 1.45                # a source is enlarged up to this much to fill the frame: 4:3 needs 1.33, a square 1.78
 QUIET, LOUD, USUAL, PEAK = -20.0, -11.0, -16.0, -1.5    # LUFS x3, dBFS: outside the first two, sound is brought to USUAL (level_gain)
 
 
@@ -78,10 +79,11 @@ def sha256(path: Path) -> str:
 
 
 def fit_filter(size: tuple[int, int] | None, frame: tuple[int, int] | None = None) -> str:
-    """Sources close to the frame's shape fill it; others sit centred over a blurred copy."""
+    """A source fills the frame, enlarged and cut at its edges, never stretched. One of a very different
+    shape (a square) would lose too much of itself: it sits centred over a blurred copy."""
     fw, fh = frame or frame_for(size)
     cover = f"scale={fw}:{fh}:force_original_aspect_ratio=increase,crop={fw}:{fh},setsar=1"
-    if size and abs(size[0] / size[1] - fw / fh) <= 0.08 * fw / fh:
+    if size and 1 / FILL <= size[0] / size[1] * fh / fw <= FILL:
         return cover
     return (f"split=2[bg][fg];[bg]{cover},gblur=sigma=28,eq=brightness=-0.06[bgr];"
             f"[fg]scale={fw}:{fh}:force_original_aspect_ratio=decrease,setsar=1[fgr];"
