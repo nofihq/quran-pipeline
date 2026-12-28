@@ -409,6 +409,9 @@ def shade_mask(frame: tuple[int, int], out: Path) -> Path:
     return out
 
 
+MAX_BYTES = 90 * 1024 ** 2         # Buffer takes no file over 100 MB; only long, very grainy pictures come near
+
+
 def render(audio: dict, picture: Path | dict, out: Path) -> dict:
     job = Path(audio["job_dir"])
     meta = json.loads((job / "job.json").read_text(encoding="utf-8"))
@@ -440,9 +443,10 @@ def render(audio: dict, picture: Path | dict, out: Path) -> dict:
              + video_edges.picture(audio["duration"], frame, "[seen]", "[lit]") +
              f";[lit]ass='{_escape(ass)}':fontsdir='{_escape(FONTS)}'[v]")
     part = out.with_name(f".{out.stem}.part{out.suffix}")
+    rate = int(MAX_BYTES * 8 / (target + 2) - 160_000)            # the buffer adds at most two seconds of it
     media.run([*inputs, "-i", audio["path"], "-loop", "1", "-i", str(mask), "-filter_complex", graph,
                "-map", "[v]", "-map", f"{index}:a:0",
-               "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-x264-params", "aq-mode=3",
+               "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-x264-params", "aq-mode=3", "-maxrate", str(rate), "-bufsize", str(2 * rate),
                "-c:a", "aac", "-b:a", "160k",
                "-af", f"volume={media.level_gain(Path(audio['path']))}dB,{video_edges.sound()}", "-t", f"{target:.6f}", "-movflags", "+faststart", str(part)])
     mask.unlink(missing_ok=True)

@@ -295,7 +295,7 @@ recording success. A local draft does not prove a remote copy exists.
   30 minutes, twice as long each time, up to 6 hours. A video a service refuses three times goes last. You are told,
   once a day, only when you alone can help (a key or a connection has ended), when nothing has worked for
   two days, or when there has been no new video for two days. You are also told when nothing new gets into the
-  library although posts keep failing (counted over a day of running time, so a computer that is off does not
+  library although posts keep failing (counted over a dozen runs, so a computer that is off does not
   matter), or when the following list cannot be read. No internet at all is not a failure.
 - **One account per platform.** Videos go only to the accounts that were there at `connect`, known by their
   permanent id. `connect youtube` refuses another channel than before.

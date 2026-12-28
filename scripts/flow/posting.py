@@ -82,7 +82,7 @@ def _resting(con, kind: str, platform: str) -> bool:
 
 
 def _nothing_new(con) -> str | None:
-    """Why no new post has got through for a day of running time, over two days or more. The library lasts for
+    """Why no new post has got through for a dozen runs, over two days or more. The library lasts for
     months, so posting alone would not show it. Runs are counted, as the computer may be off for days, and there
     must be failures, as the followed accounts may just have been quiet."""
     # TikTok may answer for some accounts only: their posts still come in, but no look at all of them succeeds.
@@ -93,7 +93,7 @@ def _nothing_new(con) -> str | None:
     since = con.execute("SELECT MAX(at) FROM events WHERE step='flow-seen' OR step='sort' AND level='info' AND message LIKE 'tiktok:%' AND message NOT LIKE '%same recording as%' "
                         "AND message NOT LIKE '%duplicate audio%'").fetchone()[0] or 0          # known recordings need no engine
     runs, first, last = con.execute("SELECT COUNT(*), MIN(at), MAX(at) FROM events WHERE step='gc' AND level='info' AND at>?", (since,)).fetchone()
-    if runs < 48 or last - first < STUCK_AFTER:
+    if runs < 12 or last - first < STUCK_AFTER:
         return None
     bad = con.execute("SELECT message, at FROM events WHERE at>? AND message NOT LIKE '%no internet%' AND (step IN ('poll','prescreen','work') AND level='error' "
                       "OR step IN ('work','engine','captions') AND level='warn') ORDER BY at DESC", (since,)).fetchall()

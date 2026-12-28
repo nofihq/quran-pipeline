@@ -1669,7 +1669,7 @@ class Unattended(unittest.TestCase):
             for d in days:
                 self.event(d, "gc", "info")
                 self.event(d, step, level, message)
-        broken([3 + n / 48 for n in range(20)], "x: HTTP 403")
+        broken([3 + n / 48 for n in range(10)], "x: HTTP 403")
         broken([0.1], "x: HTTP 403")
         self.assertEqual(posting.trouble(self.con), {})                  # the computer was off in between
         broken([1 + n / 48 for n in range(30)], "no internet, leaving downloads queued")
