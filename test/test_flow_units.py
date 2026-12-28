@@ -1689,6 +1689,33 @@ class Unattended(unittest.TestCase):
         posting.looked_at(self.con, "flow")
         self.assertEqual(posting.trouble(self.con), {})
 
+    def test_accounts_tiktok_never_gets_to_are_told_and_come_first(self):
+        import intake
+        import posting
+        for n in range(9):
+            self.account(f"a{n}", polled_at=time.time() - 9 * 86400 + n)
+        asked = []
+        def listing(handle, limit):
+            asked.append(handle)
+            if len(asked) > 4:
+                raise RuntimeError("429")
+            return [{"id": f"{handle}{len(asked)}", "duration": 40}]
+        self.cfg["intake"]["poll_threads"] = 1
+        with mock.patch.object(intake, "list_posts", side_effect=listing), mock.patch.object(intake, "_incomplete", return_value=False), \
+                mock.patch.object(posting, "online", return_value=True):
+            for first in (["a0", "a1", "a2", "a3"], ["a4", "a5", "a6", "a7"], ["a8", "a0", "a1", "a2"]):
+                asked.clear()
+                with self.assertRaises(RuntimeError):
+                    intake.poll(self.con)
+                self.assertEqual(asked[:4], first)
+        self.event(5, "poll", "info")
+        for n in range(12):
+            self.event(4 - n / 4, "poll", "error", "45 of 75 accounts could not be listed")
+        self.event(0.1, "sort", "info", "tiktok:1 -> background: clean picture")
+        self.assertIn("45 of 75", posting.trouble(self.con)["flow"])
+        self.event(0.05, "poll", "info")
+        self.assertEqual(posting.trouble(self.con), {})
+
     def test_downloads_wait_for_the_internet_without_blame(self):
         import intake
         import posting

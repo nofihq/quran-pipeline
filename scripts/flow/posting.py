@@ -85,6 +85,11 @@ def _nothing_new(con) -> str | None:
     """Why no new post has got through for a day of running time, over two days or more. The library lasts for
     months, so posting alone would not show it. Runs are counted, as the computer may be off for days, and there
     must be failures, as the followed accounts may just have been quiet."""
+    # TikTok may answer for some accounts only: their posts still come in, but no look at all of them succeeds.
+    n, first, last, why = con.execute("SELECT COUNT(*), MIN(at), MAX(at), message FROM events WHERE step='poll' AND level='error' AND message NOT LIKE '%no internet%' "
+                                      "AND at>COALESCE((SELECT MAX(at) FROM events WHERE step='flow-seen' OR step='poll' AND level='info'),0)").fetchone()
+    if n >= 10 and last - first > STUCK_AFTER:
+        return why
     since = con.execute("SELECT MAX(at) FROM events WHERE step='flow-seen' OR step='sort' AND level='info' AND message LIKE 'tiktok:%' AND message NOT LIKE '%same recording as%' "
                         "AND message NOT LIKE '%duplicate audio%'").fetchone()[0] or 0          # known recordings need no engine
     runs, first, last = con.execute("SELECT COUNT(*), MIN(at), MAX(at) FROM events WHERE step='gc' AND level='info' AND at>?", (since,)).fetchone()

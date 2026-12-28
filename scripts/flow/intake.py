@@ -334,8 +334,9 @@ def poll(con, handles: list[str] | None = None) -> dict:
     from concurrent.futures import ThreadPoolExecutor
     cfg = db.config()["intake"]
     ignore = set(cfg.get("ignore_accounts") or []) | {db.config()["tiktok_self"]}
+    # The one read longest ago comes first: when TikTok stops answering halfway, the next try goes on with the rest.
     rows = [r for r in con.execute("SELECT handle, backfilled, role, polled_at, short_at, uid FROM accounts "
-                                   "WHERE platform='tiktok' AND active=1").fetchall()
+                                   "WHERE platform='tiktok' AND active=1 ORDER BY polled_at").fetchall()
             if not (handles and r["handle"] not in handles) and r["handle"] not in ignore
             and not (r["role"] == "other" and time.time() - (r["polled_at"] or 0) < cfg["reprobe_days"] * 86400)]
 
