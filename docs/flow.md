@@ -7,7 +7,7 @@ dropped in plain words, see [the rules](rules.md); to run it, [running it](runni
 a small library of recitation audio and clean backgrounds, makes finished
 videos with the subtitle engine, and (once you turn it on) posts them. A video
 takes its picture's shape: 1080x1920 for portrait pictures, 1920x1080 for
-landscape ones. The subtitles are centred and take the same share of the width in both.
+landscape ones. The subtitle sizes and placement follow the shape of the output.
 
 ```
 followed accounts ─► list posts (yt-dlp) ─► download ─► engine + on-screen text check ─► sort
@@ -180,19 +180,42 @@ recording success. A local draft does not prove a remote copy exists.
   does), never to check a caption that already names one. When they are read,
   they are also checked for the surah at no extra lookup: agreement is noted, a
   conflict is only flagged. The audio always decides the surah and ayahs.
-- **Pictures.** Each recitation keeps the look of the video its creator paired
-  it with (text painted out, then CLIP); if it has none, the same reciter's
-  other videos stand in, then the account's. Backgrounds are
+- **Source rotation.** Among equally checked recordings, prefer a source outside
+  the previous three renders. If all are recent, prefer the least recent.
+  After existing usage, post and reciter preferences, count appearances in
+  the last twelve renders before breaking ties by newest intake. Archived
+  renders count too. A short pool can still fill a slot.
+- **Pictures.** The original video's CLIP vector carries 80% of the visual
+  preference when at least three other posts from the same reciter have
+  usable vectors. Their normalized mean supplies 20%. Otherwise the original
+  stands alone. If missing, use the reciter's other videos, then the account's.
+  This uses stored visuals and makes no inference about vocal emotion.
+  Backgrounds are
   ranked by how close they look, so a recitation first posted over night waves
   gets night waves, not flowers. What is shown (CLIP) counts most; another brightness or
-  warmth takes points off, so a dark post does not get a sunny road. A recitation with
+  warmth takes points off, so a dark post does not get a sunny road.
+  On a quarter of first-pass attempts with a known look and grade, also try
+  the best matching shot per source, preferring sources with fewer clips used
+  in the last 30 days. A candidate must score at least 0.65, be within 0.12
+  of the best score, and have a colour penalty at most 0.055. The usual
+  duration, repeat, rest and joining checks still apply. A recitation with
   no good match waits while another has one. When none has, a looser match is accepted,
   then a background seen 4 days ago, then any (`STEPS`), so no posting time stays empty. Voice pitch was tried and dropped: it put
   Sudais among the highest voices. Then: the post's own clean picture (once),
   else one long-enough background, else a seamless self-loop (1 s dissolve at
-  the point closest to the first frame), else backgrounds joined by dissolves
-  only when they match in shape, CLIP similarity (≥ 0.88) and colour grade
-  (brightness, contrast, saturation, warmth). A clip that already changes its picture by itself
+  the point closest to the first frame), else compatible clips joined together.
+  Game footage needs a matching game and setting. Minecraft snow, for example,
+  can join other Minecraft snow. Source captions, known single-game sources and
+  stored visual labels supply the evidence. Suspected games with an unknown
+  title or setting can play alone or self-loop. These rules hold even at the
+  last fallback step and when a chain repeats. They apply between library clips
+  and cannot separate scenes already edited together in one source file.
+  All joins also need matching shape, CLIP similarity (≥ 0.88 or ≥ 0.85 from
+  the same source) and a compatible colour grade. Use a 1 s dissolve when
+  similarity reaches 0.93 (0.89 for matching visual labels) and grade distance
+  is at most 1.8. Otherwise cut directly. Only dissolves use a second of
+  overlap. The choice reuses library scores without decoding more frames.
+  A clip that already changes its picture by itself
   (a photo montage, `media.cuts`) is never joined and never dissolves: it plays alone and repeats
   with a straight cut between whole pictures, three times at most. An audio/background pairing is
   used once; audio rests 30 days and backgrounds 14 days between uses.
@@ -202,9 +225,16 @@ recording success. A local draft does not prove a remote copy exists.
   Sound quieter than -20 LUFS (1 in 3 recitations; the quietest are 20 dB down) is raised to
   -16, the library's usual level, by plain gain that stops short of clipping. Sound louder than
   -11 (1 in 14) is turned down to the same level. The rest is untouched.
-- **Queue order.** Least-used audio first, then one whose post is not among the
-  latest videos and whose reciter differs from the last two, then newest. Parts
-  of one post keep their order.
+- **Subtitle layout.** The approved job still owns the words, verse markers,
+  pair timings and fades. Both renderers fit a temporary copy with
+  `config/subtitle_style_v2.json` → `output_layouts`. On a 1080-wide canvas,
+  portrait uses KFGQPC Hafs 65 over Liberation Serif 36 with 16 units of
+  visible space, 208-unit margins and a block centre at 53% of the height.
+  Landscape uses 53 and 32, gap 14, margins 208 and centre 50%. English wraps
+  at word boundaries to two balanced lines when needed. The shared 208-unit
+  side margins leave space for the action buttons in vertical feeds. A small batch of
+  libass frames measures actual ink including diacritics before positioning.
+  The base style continues to govern engine card splitting.
 - **Transitions.** Every change from one subtitle to the next is the same
   cross-fade (`cross_fade_ms`, 200). The old title stays whole until its last
   sound has ended and only then fades, while the next one fades in. Where the
@@ -212,10 +242,11 @@ recording success. A local draft does not prove a remote copy exists.
   gap it is whole 0.2 s after it. (Before 21 December 2026 98% of changes cut,
   because a fade was drawn only when 0.45 s was free.) Both video shapes
   open and close like a film (`scripts/video_edges.py`): the picture rises from
-  black over 1.8 s, already moving, and the recitation starts 0.8 s in. After
-  the last sound the title leaves over 0.5 s, then the picture sinks to black
-  over 1.9 s. Both curves ease in and out. This adds 3 s, the recitation itself
-  is never faded, and job timestamps remain source-relative.
+  black over 0.5 s, already moving, and the recitation starts 0.2 s in.
+  The closing lasts 2.2 s. The last title fades over 0.5 s, and the picture
+  starts fading 0.1 s into the closing and reaches black 1.9 s later.
+  Both curves ease in and out. The recitation itself is never faded.
+  Job timestamps remain source-relative.
 - **Reposts.** Creators repost the same recitations, trimmed and re-encoded. Every
   processed recitation leaves a sound fingerprint (`repost.py`, about 1.5 KB, kept
   for good, also after its audio is deleted). A new post that is at least 90% a known

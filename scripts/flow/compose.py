@@ -1,8 +1,7 @@
 """Pair library audio with a picture and render a finished video.
 
 The picture decides the frame: portrait pictures give 1080x1920, landscape ones
-1920x1080. Subtitles take the same share of the frame's width in both and stay
-centred: a phone shows either as wide as its screen, so the words are equally large.
+1920x1080. Subtitles use a separate width-relative preset for each shape.
 
 Which picture: every recitation carries the look of the video its creator first
 paired it with (judge.py; text painted out). When it has none, the same
@@ -15,7 +14,7 @@ Then, in order:
 2. the best-matching background at least as long as the audio;
 3. that background looped on itself: the loop point is where the clip comes back
    closest to its first frame, and the seam is a 1 s dissolve;
-4. backgrounds joined by 1 s dissolves, only when they look alike: same frame
+4. backgrounds joined by cuts or 1 s dissolves, only when they look alike: same frame
    shape, CLIP similarity >= JOIN_SIM (JOIN_SIM_SAME for one creator's clips) and
    a colour grade close enough to correct; each joined clip is colour-matched to
    the first (brightness, contrast, saturation, warmth), the same account first.
@@ -33,10 +32,12 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
 import time
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -50,6 +51,7 @@ import reciter
 import stock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import subtitle_layout  # noqa: E402
 import video_edges  # noqa: E402
 from video_edges import FPS  # noqa: E402
 
@@ -80,12 +82,11 @@ def _escape(path: Path) -> str:
 
 
 def pick_audios(con, cfg) -> list[dict]:
-    """Audio that may be used now: least used first, then what the latest videos were not
-    (another post, another reciter), then newest, a post's parts in their own order."""
+    """Rotate among eligible sources, then break ties by recency and part order."""
     now = time.time()
     cool = now - cfg["library"]["audio_cooldown_days"] * 86400
     # Optional comment lookups never block an otherwise eligible audio.
-    rows = con.execute("SELECT a.* FROM audio a JOIN items i USING(item_id) "
+    rows = con.execute("SELECT a.*, i.handle AS source_handle FROM audio a JOIN items i USING(item_id) "
                        "JOIN accounts s ON s.platform=i.platform AND s.handle=i.handle "
                        "WHERE s.active=1 AND i.state='sorted' AND a.repeat_of IS NULL AND a.duration<=? AND a.compose_retry_at<=? AND (a.last_used_at IS NULL OR a.last_used_at<?) "
                        "AND a.audio_id NOT IN (SELECT audio_id FROM renders WHERE state IN ('ready','draft')) "
@@ -103,8 +104,18 @@ def pick_audios(con, cfg) -> list[dict]:
         out.append({**a, "uses": max(a["uses"], len(copies))})
     latest = made[:cfg["buffer_ready_posts"]]
     posts, reciters = {r["item_id"] for r in latest}, {r["reciter"] for r in latest[:2]} - {None}
-    return sorted(out, key=lambda a: (-a["reciter_checked"], a["uses"], a["item_id"] in posts,
-                                      a["reciter"] in reciters, -newest[a["item_id"]], a["item_id"], a["part"]))
+    # Item IDs survive audio cleanup in renders.recital. Use actual renders, not
+    # downloads or failed attempts. A short history also keeps four prolific
+    # accounts from continually taking turns while everyone else waits.
+    recent = [m["item_id"] for m in made[:12]]
+    handles = dict(con.execute("SELECT item_id,handle FROM items WHERE item_id IN (SELECT value FROM json_each(?))",
+                               (json.dumps(recent),)))
+    sources = [handles.get(item) for item in recent]
+    counts = Counter(sources)
+    cooldown = {h: 3 - sources.index(h) for h in sources[:3]}
+    return sorted(out, key=lambda a: (-a["reciter_checked"], cooldown.get(a["source_handle"], 0),
+                                      a["uses"], a["item_id"] in posts, a["reciter"] in reciters,
+                                      counts[a["source_handle"]], -newest[a["item_id"]], a["item_id"], a["part"]))
 
 
 def same_recitation(a: dict, b: dict) -> bool:
@@ -131,12 +142,18 @@ def playable(path: str, duration: float, last_title: float = 0.0) -> float:
     return end if duration - end > 1 else duration
 
 
-@lru_cache(maxsize=1024)
+@lru_cache(maxsize=2048)
+def _visual(vibe_json: str) -> dict:
+    """Parse each clip once for both the scene labels and the similarity checks."""
+    visual = json.loads(vibe_json)
+    vector = np.asarray(visual["embedding"], dtype=np.float64)
+    vector.setflags(write=False)
+    visual["embedding"] = vector
+    return visual
+
+
 def _embedding(vibe_json: str) -> np.ndarray:
-    """A background is compared with many neighbours during each plan."""
-    value = np.asarray(json.loads(vibe_json)["embedding"], dtype=np.float64)
-    value.setflags(write=False)
-    return value
+    return _visual(vibe_json)["embedding"]
 
 
 @lru_cache(maxsize=1024)
@@ -165,24 +182,114 @@ def target_grade(audio: dict) -> dict | None:
 
 
 def target_look(con, audio: dict) -> tuple[np.ndarray | None, str]:
-    """The look a recitation should get: its original video's, else its reciter's, else its account's."""
+    """Blend the source scene with the usual look of the reciter's other videos."""
     own = _vec(audio.get("vibe"))
+    if audio.get("reciter"):
+        # Count a multipart recording once. Only use stored vectors from active accounts.
+        rows = con.execute("SELECT a.vibe FROM audio a JOIN items i USING(item_id) "
+                           "JOIN accounts s USING(platform,handle) WHERE s.active=1 AND a.reciter=? "
+                           "AND a.item_id<>? AND a.repeat_of IS NULL AND a.vibe IS NOT NULL "
+                           "GROUP BY a.item_id", (audio["reciter"], audio["item_id"]))
+        refs = [_vec(r["vibe"]) for r in rows if _usable_look(r["vibe"])]
+        if refs and (own is None or len(refs) >= 3):
+            mean = np.mean(refs, axis=0)
+            if np.linalg.norm(mean) > 0:
+                mean /= np.linalg.norm(mean)
+                if own is None:
+                    return mean, f"the reciter's other videos ({len(refs)})"
+                blend = 0.8 * own + 0.2 * mean
+                return blend / np.linalg.norm(blend), f"original and reciter's other videos ({len(refs)})"
     if own is not None:
         return own, "its original video"
     handle = con.execute("SELECT handle FROM items WHERE item_id=?", (audio["item_id"],)).fetchone()["handle"]
-    for label, sql, arg in (("reciter", "SELECT vibe FROM audio WHERE reciter=?", audio.get("reciter")),
-                            ("account", "SELECT a.vibe FROM audio a JOIN items i USING(item_id) WHERE i.handle=?",
-                             handle)):
-        if not arg:
-            continue
-        vecs = [v for v in (_vec(r["vibe"]) for r in con.execute(sql, (arg,))) if v is not None]
-        if vecs:
-            m = np.mean(vecs, axis=0)
-            return m / np.linalg.norm(m), f"the {label}'s other videos ({len(vecs)})"
+    rows = con.execute("SELECT a.vibe FROM audio a JOIN items i USING(item_id) WHERE i.handle=?", (handle,))
+    vecs = [_vec(r["vibe"]) for r in rows if _usable_look(r["vibe"])]
+    if vecs:
+        m = np.mean(vecs, axis=0)
+        return m / np.linalg.norm(m), f"the account's other videos ({len(vecs)})"
     return None, "no reference look"
 
 
+def varied_scenes(con, ranked: list[dict], grade: dict, rng: random.Random) -> list[dict]:
+    """Give each compatible source one chance, regardless of its library size."""
+    if not ranked:
+        return []
+    cutoff = max(STEPS[0][0], ranked[0]["score"] - 0.12)
+    choices = {}
+    for b in ranked:
+        if b["score"] < cutoff:
+            break
+        other = _look(b["look"]).get("grade")
+        if other and colour_gap(grade, other) <= 0.055:
+            choices.setdefault(b["handle"], b)
+    if len(choices) < 2:
+        return []
+    # Count recent rather than lifetime usage. Include clips currently resting.
+    seen = dict(con.execute("SELECT handle,COUNT(*) FROM backgrounds WHERE last_used_at>=? GROUP BY handle",
+                            (time.time() - 30 * 86400,)))
+    return sorted(choices.values(), key=lambda b: (seen.get(b["handle"], 0), rng.uniform(0, 1)))[:12]
+
+
+GAME_TITLES = {
+    "minecraft": ("minecraft", "ماينكرافت"), "gta5": ("gta5", "gtav"),
+    "rdr2": ("rdr2", "reddeadredemption2"), "kcd2": ("kcd2", "kingdomcomedeliverance2"),
+    **{name: (name,) for name in (
+        "ghostoftsushima", "ghostofyotei", "eldenring", "silenthill2", "silenthillf", "skyrim",
+        "residentevilrequiem", "lifeisstrange", "whatremainsofedithfinch", "wherewindsmeet",
+        "lushfoilphotographysim", "outlast2", "clairobscurexpedition33", "roblox",
+    )},
+}
+GAME_SETTINGS = {
+    "snow": "snow snowy snowfall winter blizzard ice", "rain": "rain rainy storm",
+    "desert": "desert dunes", "sea": "ocean sea beach waves", "forest": "forest trees redwood woods",
+    "river": "river lake", "flowers": "flowers sakura cherryblossom", "field": "field wheatfield",
+    "mountain": "mountain mountains", "sky": "moon moonlight stars", "sunset": "sunset sunrise",
+    "indoor": "fireplace", "town": "town city street village", "fog": "fog foggy mist",
+}
+
+
+def scene_group(b: dict, game_sources: dict | None = None) -> str | None:
+    """Group by medium, game and setting. Unresolved game shots can only play solo."""
+    vibe = _visual(b["vibe"])
+    caption = (b.get("source_caption") or "").casefold()
+    words = set(re.findall(r"\w+", caption))
+    compact = re.sub(r"[\s_-]", "", caption)
+    title = next((name for name, aliases in GAME_TITLES.items()
+                  if any(alias in compact for alias in aliases)), None)
+    top = (vibe.get("top") or "").casefold()
+    # Explicit post metadata takes priority over a single-game account mapping.
+    if not title and game_sources:
+        title = game_sources.get(b.get("handle"))
+    if not title and "minecraft" in top:
+        title = "minecraft"
+    if not title:
+        # CLIP frequently calls real mountains RDR2. Don't assign a game from that guess.
+        if (vibe.get("vibe") == "game" or "video game" in top or "gameplay" in compact or
+                words & {"game", "games", "gaming", "gameplay", "videogame", "virtualphotography",
+                         "ps5", "xbox", "silenthill", "outlast", "residentevil"}):
+            return None
+        return "scenery"
+    # Generic game prompts (e.g. "video game screenshot of mountains at sunset")
+    # are poor setting evidence. Prefer the creator's tags and specific scene prompts.
+    if "video game" not in top:
+        words.update(top.split())
+    setting = next((name for name, tags in GAME_SETTINGS.items() if words.intersection(tags.split())), None)
+    return f"{title}/{setting}" if setting else None
+
+
+def join_transition(a: dict, b: dict) -> str:
+    """Dissolve similar resets. Cut to a distinct shot without ghosting it over the old one."""
+    sim = float(np.dot(_embedding(a["vibe"]), _embedding(b["vibe"])))
+    subject = _visual(a["vibe"]).get("top")
+    same = subject and subject == _visual(b["vibe"]).get("top")
+    gap = media.grade_distance(_look(a["look"]), _look(b["look"]))
+    return "dissolve" if gap <= 1.8 and sim >= (0.89 if same else 0.93) else "cut"
+
+
 def joinable(a: dict, b: dict) -> bool:
+    group = a["group"] if "group" in a else scene_group(a)
+    if group is None or group != (b["group"] if "group" in b else scene_group(b)):
+        return False
     if _look(a["look"]).get("cuts") or _look(b["look"]).get("cuts"):
         return False
     if (a["width"] > a["height"]) != (b["width"] > b["height"]):
@@ -255,7 +362,8 @@ def plan_picture(con, audio: dict, cfg, rng: random.Random, step: int = 0) -> di
     cool = time.time() - rest * 86400
     used = {bg for row in con.execute("SELECT backgrounds FROM renders WHERE audio_id=? OR state IN ('ready','draft')",
                                      (audio["audio_id"],)) for bg in json.loads(row[0])}
-    bgs = [dict(r) for r in con.execute("SELECT b.* FROM backgrounds b JOIN accounts s ON "
+    bgs = [dict(r) for r in con.execute("SELECT b.*, i.caption AS source_caption FROM backgrounds b "
+                                         "LEFT JOIN items i ON i.item_id=b.item_id JOIN accounts s ON "
                                          "s.platform IN ('tiktok','pexels','pixabay') AND s.handle=b.handle WHERE s.active=1 AND b.judged=1 "
                                          "AND (b.last_used_at IS NULL OR b.last_used_at<?)", (cool,))
            if r["bg_id"] not in used and Path(r["path"]).is_file()]
@@ -267,39 +375,60 @@ def plan_picture(con, audio: dict, cfg, rng: random.Random, step: int = 0) -> di
     bgs = [b for b in bgs if _usable_look(b["vibe"])]
     target, why = target_look(con, audio)
     grade = target_grade(audio)
+    game_sources = cfg.get("look", {}).get("game_sources", {})
     for b in bgs:
+        b["group"] = scene_group(b, game_sources)
         emb = _vec(b["vibe"])
         # Unknown look: no preference, but fresh clips first.
         b["score"] = (float(np.dot(target, emb)) - colour_gap(grade, _look(b["look"]).get("grade"))
                       if target is not None else -0.01 * b["uses"])
         b["score"] += rng.uniform(0, 0.015)            # variety among near-equal matches
     bgs.sort(key=lambda b: -b["score"])
+    alternatives = []
+    if step == 0 and target is not None and grade and rng.uniform(0, 1) >= 0.75:
+        alternatives = varied_scenes(con, bgs, grade, rng)
+    promoted = {b["bg_id"] for b in alternatives}
+    starts = bgs
+    if promoted:
+        starts = alternatives + [b for b in bgs if b["bg_id"] not in promoted]
     need = video_edges.total_frames(audio["duration"]) / FPS      # the opening and closing need footage too
     plans = []                                       # (times the most-seen clip is seen, rank, plan)
-    for rank, b in enumerate(bgs):
-        if rank >= 12 and plans:       # further down the look fits less: only when none of the best can fill the time
+    for rank, b in enumerate(starts):
+        if plans and rank >= (len(alternatives) or 12):  # search further only if the shortlist cannot fill the time
             break
         if target is not None and b["score"] < fit:
             break
         note = f"{why}; match {b['score']:.2f}"
+        if b["group"] not in ("scenery", None):
+            note += f"; {b['group']}"
+        if b["bg_id"] in promoted:
+            note += f"; variety @{b['handle']}"
         if b["duration"] >= need:
             return {"kind": "single", "clips": [b["path"]], "ids": [b["bg_id"]], "why": note}
-        chain, total = [b], b["duration"]
-        for m in sorted((m for m in bgs if m is not b and joinable(b, m) and (target is None or m["score"] >= fit)),
+        chain, total, transitions = [b], b["duration"], []
+        pool = bgs if b["group"] is not None else ()
+        for m in sorted((m for m in pool if m is not b and joinable(b, m) and (target is None or m["score"] >= fit)),
                         key=lambda m: (m["handle"] != b["handle"], -m["score"])):
             if total >= need:
                 break
             if not joinable(chain[-1], m) or any(same_scene(c, m) for c in chain):
                 continue
+            transitions.append(join_transition(chain[-1], m))
+            total += m["duration"] - (FADE if transitions[-1] == "dissolve" else 0)
             chain.append(m)
-            total += m["duration"] - FADE
-        grades = [json.loads(c["look"]).get("grade") for c in chain]
-        if len(chain) > 1 and total >= need:
-            plans.append((1, rank, {"kind": "joined", "clips": [c["path"] for c in chain], "grades": grades,
-                                    "ids": [c["bg_id"] for c in chain], "why": f"{note}; {len(chain)} clips joined"}))
-        elif len(chain) >= 3 and 2 * total - FADE >= need and joinable(chain[-1], b):
-            plans.append((2, rank, {"kind": "joined", "clips": [c["path"] for c in chain] * 2, "grades": grades * 2,
-                                    "ids": [c["bg_id"] for c in chain], "why": f"{note}; {len(chain)} clips joined, twice"}))
+        repeats = 1
+        if total < need and len(chain) >= 3 and joinable(chain[-1], b):
+            bridge = join_transition(chain[-1], b)
+            total = 2 * total - (FADE if bridge == "dissolve" else 0)
+            transitions = transitions + [bridge] + transitions
+            repeats = 2
+        if transitions and total >= need:
+            shots = chain * repeats
+            plans.append((repeats, rank, {
+                "kind": "joined", "clips": [c["path"] for c in shots], "ids": [c["bg_id"] for c in shots],
+                "grades": [_look(c["look"]).get("grade") for c in shots], "transitions": transitions,
+                "why": f"{note}; {len(chain)} clips joined {repeats}x; {', '.join(transitions)}",
+            }))
         if shots := _look(b["look"]).get("shots"):
             times = math.ceil(video_edges.total_frames(audio["duration"]) / (shots[1] - shots[0]))
             if times <= MAX_LOOPS:
@@ -313,7 +442,7 @@ def plan_picture(con, audio: dict, cfg, rng: random.Random, step: int = 0) -> di
     return min(plans, key=lambda p: p[:2])[2] if plans else None
 
 
-def picture_track(plan: dict, work: Path, seconds: float) -> tuple[list[str], str, int]:
+def picture_track(plan: dict, work: Path, seconds: float, crops: dict | None = None) -> tuple[list[str], str, int]:
     """FFmpeg video inputs, filter chain ending in a pad, and the audio input index.
     Grade, join and subtitle in one encode. Only a loop needs a reusable unit."""
     enc = ["-an", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p"]
@@ -354,11 +483,20 @@ def picture_track(plan: dict, work: Path, seconds: float) -> tuple[list[str], st
             if c not in corrections:
                 corrections[c] = grade_match(c, grades[i], grades[0], work) if i and grades[i] and grades[0] else "null"
             fix = corrections[c]
-            graph.append(f"[{i}:v]{fix},fps={media.FPS},format=yuv420p,setsar=1,settb=AVTB[c{i}]")
+            crop = (crops or {}).get(c, "")
+            graph.append(f"[{i}:v]{crop}{fix},fps={media.FPS},format=yuv420p,setsar=1,settb=AVTB[c{i}]")
         durs = {c: media.probe(Path(c))["video_duration"] for c in corrections}
-        for i in range(1, len(clips)):
-            offset += durs[clips[i - 1]] - FADE
-            graph.append(f"{last}[c{i}]xfade=transition=fade:duration={FADE}:offset={offset:.3f}[x{i}]")
+        transitions = plan.get("transitions", ["dissolve"] * (len(clips) - 1))
+        if len(transitions) != len(clips) - 1 or set(transitions) - {"cut", "dissolve"}:
+            raise ValueError("invalid background transitions")
+        for i, transition in enumerate(transitions, 1):
+            offset += round(durs[clips[i - 1]] * media.FPS) / media.FPS
+            if transition == "cut":
+                # concat advertises variable FPS. Restore a common clock for a later xfade.
+                graph.append(f"{last}[c{i}]concat=n=2:v=1:a=0,fps={media.FPS},settb=AVTB[x{i}]")
+            else:
+                offset -= FADE
+                graph.append(f"{last}[c{i}]xfade=transition=fade:duration={FADE}:offset={offset:.6f}[x{i}]")
             last = f"[x{i}]"
         return inputs, ";".join(graph) + ";" + last, len(clips)
 
@@ -401,7 +539,8 @@ def shade_mask(frame: tuple[int, int], out: Path) -> Path:
     w, h = frame
     style = json.loads(STYLE.read_text(encoding="utf-8"))
     size = w / media.W                                                      # as reframe_ass sizes and places it
-    middle = h / 2 + (style["layout"]["block_center"] - 0.5) * media.H * size
+    layout = subtitle_layout.preset(style, frame)
+    middle = h * layout["center"] if layout else h / 2 + (style["layout"]["block_center"] - 0.5) * media.H * size
     fall = lambda d, flat, soft: np.exp(-0.5 * (np.maximum(0, d - flat * size) / (soft * size)) ** 2)
     rows = fall(np.abs(np.arange(h) - middle), 60, 90)
     cols = fall(np.abs(np.arange(w) - w / 2), 300, 170)
@@ -428,13 +567,26 @@ def render(audio: dict, picture: Path | dict, out: Path) -> dict:
     frame = media.probe(Path(plan["clips"][0]))["video"]
     if frame not in ((media.W, media.H), media.LANDSCAPE):
         raise RuntimeError(f"refusing to render: picture frame {frame} is neither portrait nor landscape")
+    # Inspect library pictures before adding the words or any platform-specific padding.
+    # A join needs one common canvas, even when only one shot has baked-in bars.
+    areas = {c: media.picture_area(Path(c), frame) for c in dict.fromkeys(plan["clips"])}
+    shapes = {media.frame_for(area) for area in areas.values()}
+    if len(shapes) == 1:
+        frame = shapes.pop()
+    crops = {c: f"crop={w}:{h},{media.fit_filter((w, h), frame)},"
+             for c, (w, h) in areas.items() if (w, h) != frame}
     titles = (job / "subtitles.ass").read_text(encoding="utf-8")
-    if frame != (media.W, media.H):
+    style = json.loads(STYLE.read_text(encoding="utf-8"))
+    if subtitle_layout.preset(style, frame):
+        titles = subtitle_layout.apply(titles, frame, style, out.parent)
+    elif frame != (media.W, media.H):
         titles = reframe_ass(titles, frame)
     ass = out.with_name(f".{out.stem}.ass")
     ass.write_text(video_edges.shift_titles(titles), encoding="utf-8")
     target = video_edges.total_frames(audio["duration"]) / FPS
-    inputs, chain, index = picture_track(plan, out.parent, target)
+    inputs, chain, index = picture_track(plan, out.parent, target, crops)
+    if plan["kind"] != "joined":
+        chain += crops.get(plan["clips"][0], "")
     shade = SHADE.format(min(1.0, max(0.0, float(db.config()["look"]["word_shade"]))))
     mask = shade_mask(frame, out.with_name(f".{out.stem}.pgm"))
     graph = (f"{chain}fps={FPS},tpad=stop_mode=clone:stop=3,format=yuv420p,split[clear][dark];"

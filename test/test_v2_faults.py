@@ -209,7 +209,8 @@ class RenderTest(Case):
         self.approve("0:00:01.00")
 
     def approve(self, end):
-        ass = R.P.to_ass([]) + f"Dialogue: 0,0:00:00.00,{end},Default,,0,0,0,,x\n"
+        card = R.P.Card("1:1", 0, 0, [], "بِسْمِ", "In the name", False, end=R._ass_seconds(end))
+        ass = R.P.to_ass([card])
         (self.dir / "job/subtitles.ass").write_text(ass)
         (self.dir / "job/job.json").write_text(json.dumps({
             "status": "pass", "input": str(self.clip), "sha256": E._sha256(self.clip),
@@ -236,16 +237,19 @@ class RenderTest(Case):
         self.assertGreater(levels[top], 240)
         self.assertTrue(all(b >= a - 1 for a, b in zip(levels[:top], levels[1:top + 1])))
         self.assertTrue(all(b <= a + 1 for a, b in zip(levels[top:], levels[top + 1:])))
-        self.assertLess(max(abs(b - a) for a, b in zip(levels, levels[1:])), 12)       # no jump anywhere
+        self.assertEqual((V.START, V.RISE / V.FPS, V.END, V.FALL / V.FPS), (0.2, 0.5, 2.2, 1.9))
+        self.assertGreater(levels[15], 240)
+        self.assertLess(max(abs(b - a) for a, b in zip(levels, levels[1:16])), 29)
+        self.assertLess(max(abs(b - a) for a, b in zip(levels[15:], levels[16:])), 12)
 
     def test_titles_move_with_the_sound_and_never_fade_during_it(self):
         import video_edges as V
         row = r"Dialogue: 1,0:00:0{},0:00:0{},Arabic,,0,0,916,,{{\fade(255,0,255,0,200,{},{})}}x"
         out = V.shift_titles("\n".join([row.format("0.00", "4.20", 4000, 4200), row.format("4.00", "8.00", 3750, 4000)]))
         first, last = out.splitlines()
-        self.assertIn("0:00:00.45,0:00:05.00", first)            # whole at 0.80, when the sound starts
-        self.assertIn(r"\fade(255,0,255,0,350,4350,4550)", first)
-        self.assertIn("0:00:04.80,0:00:09.30", last)             # whole until 8.80, when the sound ends
+        self.assertIn("0:00:00.00,0:00:04.40", first)            # whole at 0.20, when the sound starts
+        self.assertIn(r"\fade(255,0,255,0,200,4200,4400)", first)
+        self.assertIn("0:00:04.20,0:00:08.70", last)             # whole until 8.20, when the sound ends
         self.assertIn(r"\fade(255,0,255,0,200,4000,4500)", last)
 
     def test_a_picture_that_ends_early_holds_its_last_frame(self):
@@ -260,7 +264,7 @@ class RenderTest(Case):
         real = subprocess.run
 
         def hang(cmd, **kw):
-            if cmd[0] == "ffmpeg":
+            if cmd[0] == "ffmpeg" and cmd[-1] != "-":
                 Path(cmd[-1]).write_bytes(b"half a video")
                 raise subprocess.TimeoutExpired(cmd, kw["timeout"])
             return real(cmd, **kw)

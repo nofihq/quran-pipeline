@@ -357,6 +357,17 @@ class Pictures(unittest.TestCase):
         flicker = self._clip("flicker.mp4", "geq=lum='(60+40*sin(6.28*X/W))*(1+0.6*gt(mod(T,2),1))':cb=128:cr=128")
         self.assertEqual(media.cuts(flicker), {"cuts": []})
 
+    def test_cut_and_dissolve_share_the_frame_clock(self):
+        a, b = [str(self._clip(f"{v}.mp4", f"geq=lum={v}:cb=128:cr=128", 2)) for v in (32, 200)]
+        plan = {"kind": "joined", "clips": [a, b, a, b], "transitions": ["cut", "dissolve", "cut"]}
+        inputs, chain, _ = compose.picture_track(plan, self.dir, 7)
+        out = self.dir / "joined.mp4"
+        media.run([*inputs, "-filter_complex", chain + "null[v]", "-map", "[v]", str(out)])
+        levels = media.small_frames(out, fps=30, w=8, h=8).mean(axis=(1, 2))
+        self.assertEqual(len(levels), 210)
+        self.assertEqual(list(np.flatnonzero(abs(np.diff(levels)) > 40)), [59, 149])
+        self.assertTrue(95 < levels[105] < 135)
+
     def test_a_montage_repeats_with_straight_cuts(self):
         import compose
         import media
@@ -469,6 +480,23 @@ class FramesAndLooks(unittest.TestCase):
         self.assertEqual(media.frame_for((1080, 1920)), (1080, 1920))
         self.assertEqual(media.frame_for((720, 720)), (1080, 1920))
 
+    def test_only_persistent_paired_black_bands_change_picture_shape(self):
+        frame = (1080, 1920)
+        samples = np.zeros((4, 480, 270), np.float32)
+        samples[1:, 164:316] = 100
+        with mock.patch.object(media, "small_frames", return_value=samples):
+            w, h = media.picture_area(Path("letterbox"), frame)
+            self.assertEqual(media.frame_for((w, h)), media.LANDSCAPE)
+            self.assertTrue(596 <= h <= 608 and w == 1080)
+            samples[2] = 80
+            self.assertEqual(media.picture_area(Path("fade"), frame), frame)
+            samples[:, :164] = 0
+            self.assertEqual(media.picture_area(Path("sky"), frame), frame)
+            samples[:] = 0
+            self.assertEqual(media.picture_area(Path("black"), frame), frame)
+            samples[:, :, 24:-24] = 90
+            self.assertLess(media.picture_area(Path("pillarbox"), frame)[0], 1080)
+
     def test_a_picture_fills_the_frame_without_being_stretched(self):
         with tempfile.TemporaryDirectory() as d:
             for size, full in (((1440, 1080), True), ((1080, 1440), True), ((1920, 1080), True), ((1080, 1080), False)):
@@ -491,13 +519,39 @@ class FramesAndLooks(unittest.TestCase):
         self.assertIn(",8,205,205,0,1", out)
         self.assertIn(",Arabic,,0,0,260,,{\\q1}text, with comma", out)   # 916 - (1920-608)/2
 
-    def test_words_are_as_wide_a_part_of_the_picture_in_both_shapes(self):
+    def _test_ass(self):
         style = ("Style: Arabic,Liberation Serif,49.5,&H00FFFFFF,&H00FFFFFF,&H0,&H0,0,0,0,0,100,100,0,0,1,0.85,0,8,205,205,0,1")
         text = re.sub(r"Style: Arabic.*", style, self.ASS).replace("Format: x\nStyle", "Format: Name, Fontname, Fontsize, PrimaryColour, "
                       "SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
                       "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle").replace(
                       "Format: x\nDialogue", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue").replace(
                       "[Script Info]\n", "[Script Info]\nScriptType: v4.00+\nScaledBorderAndShadow: yes\n")
+        return text, style
+
+    def test_studio_layout_centres_visible_ink_and_keeps_both_cues_together(self):
+        import subtitle_layout
+        text, ar = self._test_ass()
+        en = ar.replace("Arabic", "English").replace("49.5", "31")
+        text = text.replace(ar, ar + "\n" + en).replace("text, with comma", "بِسْمِ اللَّهِ")
+        text += r"Dialogue: 0,0:00:00.00,0:00:04.88,English,,0,0,973,,{\q1}In the name of Allah, the Most Compassionate, the Most Merciful" + "\n"
+        with tempfile.TemporaryDirectory() as d:
+            for w, h, centre, gap, size in [(1080, 1920, .53, 16, 65), (1920, 1080, .50, 14, 53)]:
+                ass = Path(d) / "test.ass"
+                fitted = subtitle_layout.apply(text, (w, h), json.loads(compose.STYLE.read_text()), Path(d))
+                self.assertIn(f"Uthmanic Script,{size},", fitted)
+                self.assertEqual(fitted.count("0:00:00.00,0:00:04.88"), 2)
+                ass.write_text(fitted)
+                raw = subprocess.check_output(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                    f"color=black:s={w}x{h}:d=1", "-vf", f"ass={ass}:fontsdir={compose.FONTS},format=gray",
+                    "-frames:v", "1", "-f", "rawvideo", "-"])
+                y = np.flatnonzero((np.frombuffer(raw, np.uint8).reshape(h, w) > 110).any(1))
+                x = np.flatnonzero((np.frombuffer(raw, np.uint8).reshape(h, w) > 110).any(0))
+                self.assertGreaterEqual(min(x[0], w - 1 - x[-1]), 205 * w / 1080)
+                self.assertAlmostEqual((y[0]+y[-1])/2, h*centre, delta=3)
+                self.assertAlmostEqual(np.diff(y).max()-1, gap*w/1080, delta=3)
+
+    def test_words_are_as_wide_a_part_of_the_picture_in_both_shapes(self):
+        text, _ = self._test_ass()
         share = []
         with tempfile.TemporaryDirectory() as d:
             for w, h in ((1080, 1920), (1920, 1080)):
@@ -518,6 +572,23 @@ class FramesAndLooks(unittest.TestCase):
         g = grade or {"brightness": 60, "contrast": 30, "saturation": 80, "warmth": -5}
         return {"vibe": json.dumps({"vibe": vibe, "embedding": emb}), "look": json.dumps({"grade": g}),
                 "width": shape[0], "height": shape[1]}
+
+    def test_games_need_a_matching_title_and_setting_even_with_identical_colours(self):
+        real = self._bg([1., 0.])
+        snowy = dict(real, handle="snowcreator",
+                     vibe=json.dumps({"top": "snow falling at night", "embedding": [1., 0.]}))
+        snowy["group"] = compose.scene_group(snowy, {"snowcreator": "minecraft"})
+        tagged = dict(real, source_caption="#Minecraft #winter")
+        self.assertTrue(compose.joinable(snowy, tagged))
+        for other in (real, dict(real, source_caption="#minecraft #forest"),
+                      dict(real, source_caption="#skyrim #snow"), self._bg([1., 0.], vibe="game")):
+            self.assertFalse(compose.joinable(snowy, other))
+            self.assertFalse(compose.joinable(other, snowy))
+        self.assertFalse(compose.joinable(real, self._bg([1., 0.], vibe="game")))
+        self.assertTrue(compose.joinable(dict(real, source_caption="#rdr2 #rain"),
+                                         dict(real, source_caption="Red Dead Redemption 2 #rainy")))
+        self.assertEqual(compose.join_transition(snowy, tagged), "dissolve")
+        self.assertEqual(compose.join_transition(real, self._bg([.90, .43589])), "cut")
 
     def test_join_needs_same_look_shape_and_grade(self):
         a = [1.0, 0.0]
@@ -546,15 +617,22 @@ class FramesAndLooks(unittest.TestCase):
     def test_reference_look_falls_back_to_reciter_then_account(self):
         con = sqlite3.connect(":memory:")
         con.row_factory = sqlite3.Row
-        con.execute("CREATE TABLE audio (audio_id, item_id, reciter, vibe)")
-        con.execute("CREATE TABLE items (item_id, handle)")
+        con.execute("CREATE TABLE audio (audio_id, item_id, reciter, vibe, repeat_of)")
+        con.execute("CREATE TABLE items (item_id, handle, platform DEFAULT 'tiktok')")
+        con.execute("CREATE TABLE accounts (platform, handle, active)")
+        con.executemany("INSERT INTO accounts VALUES('tiktok',?,1)", [("acc",), ("other",)])
         crowd = json.dumps({"embedding": [1.0, 0.0]})       # any subject counts, a mosque crowd too
         waves = json.dumps({"embedding": [0.0, 1.0]})
-        con.executemany("INSERT INTO items VALUES(?,?)", [("i1", "acc"), ("i2", "acc"), ("i3", "other")])
-        con.executemany("INSERT INTO audio VALUES(?,?,?,?)", [("a1", "i1", "R", None), ("a2", "i3", "R", waves),
+        con.executemany("INSERT INTO items(item_id,handle) VALUES(?,?)", [("i1", "acc"), ("i2", "acc"), ("i3", "other")])
+        con.executemany("INSERT INTO audio VALUES(?,?,?,?,NULL)", [("a1", "i1", "R", None), ("a2", "i3", "R", waves),
                                                               ("a3", "i2", None, crowd)])
         vec, why = compose.target_look(con, {"item_id": "i1", "reciter": "R", "vibe": crowd})
         self.assertEqual(why, "its original video")
+        for i in ("i4", "i5"):
+            con.execute("INSERT INTO items(item_id,handle) VALUES(?, 'other')", (i,))
+            con.execute("INSERT INTO audio VALUES(?,?,'R',?,NULL)", (i, i, waves))
+        vec, why = compose.target_look(con, {"item_id": "i1", "reciter": "R", "vibe": crowd})
+        np.testing.assert_allclose(vec, np.array([4, 1]) / np.sqrt(17), atol=1e-6)
         vec, why = compose.target_look(con, {"item_id": "i1", "reciter": "R", "vibe": None})
         self.assertIn("reciter", why)
         self.assertAlmostEqual(float(vec[1]), 1.0)
@@ -687,12 +765,45 @@ class ShadeMask(unittest.TestCase):
             for w, h in ((1080, 1920), (1920, 1080)):
                 raw = compose.shade_mask((w, h), Path(d) / "m.pgm").read_bytes()
                 m = np.frombuffer(raw[-w * h:], np.uint8).reshape(h, w)
-                self.assertEqual(m[h // 2, w // 2], 255)
-                self.assertGreater(m[h // 2 + 60 * w // 1080, w // 2 - 300 * w // 1080], 250)      # as large as the words
+                middle = round(h * (0.53 if h > w else 0.50))
+                self.assertEqual(m[middle, w // 2], 255)
+                self.assertGreater(m[middle + 60 * w // 1080, w // 2 - 300 * w // 1080], 250)      # as large as the words
                 self.assertLess(m[[0, h - 1]].max(), 8)            # of 255: not visible
 
 
 class QueueMix(unittest.TestCase):
+    def test_source_rotation_counts_archived_renders_and_falls_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            con = db.connect(Path(d) / "t.sqlite3")
+            for n, handle in enumerate("abcda"):
+                con.execute("INSERT OR IGNORE INTO accounts(platform,handle,source,added_at) VALUES('tiktok',?,'following',0)", (handle,))
+                con.execute("INSERT INTO items(item_id,platform,handle,url,state,created_at,updated_at) "
+                            "VALUES(?,'tiktok',?,'','sorted',0,0)", (str(n), handle))
+                con.execute("INSERT INTO audio(audio_id,item_id,path,job_dir,duration,verses,surah,ayah_from,ayah_to,"
+                            "bytes,created_at,reciter_checked) VALUES(?,?,'','',1,'[]',1,1,1,0,?,1)", (str(n), str(n), 100 - n))
+            for n in range(3):
+                con.execute("INSERT INTO renders(render_id,audio_id,backgrounds,path,duration,caption,state,bytes,created_at,recital) "
+                            "VALUES(?,?,'[]','',1,'','expired',0,?,?)", (str(n), 'gone' + str(n), time.time() - 60 + n, json.dumps(
+                                dict(item_id=str(n), audio_id=str(n), part=0, verses='[]', reciter=None, voice=None, repeat_of=None))))
+            self.assertEqual([a["source_handle"] for a in compose.pick_audios(con, db.config())], ["d", "a"])
+            con.execute("UPDATE accounts SET active=0 WHERE handle='d'")
+            self.assertEqual(compose.pick_audios(con, db.config())[0]["source_handle"], "a")
+            con.close()
+
+    def test_variety_does_not_promote_a_bad_match_or_count_one_source_twice(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE backgrounds(handle,last_used_at)")
+        con.execute("INSERT INTO backgrounds VALUES('frequent',?)", (time.time(),))
+
+        def scene(handle, score, brightness):
+            return dict(handle=handle, score=score, look=json.dumps({"grade": dict(brightness=brightness, warmth=0)}))
+
+        ranked = [scene("frequent", .82, 30), scene("fresh", .78, 40), scene("fresh", .75, 31),
+                  scene("day", .74, 160), scene("unrelated", .65, 30)]
+        choices = compose.varied_scenes(con, ranked, dict(brightness=30, warmth=0), random.Random(42))
+        self.assertEqual(choices, [ranked[1], ranked[0]])
+        con.close()
+
     def test_parts_come_in_order_and_neither_post_nor_reciter_repeats_at_once(self):
         with tempfile.TemporaryDirectory() as d:
             con = db.connect(Path(d) / "t.sqlite3")
@@ -1225,6 +1336,18 @@ class FollowChanges(unittest.TestCase):
         for x, y in zip(plan["ids"] if plan else [], (plan["ids"] if plan else [])[1:]):
             self.assertNotIn({x, y}, ({"B", "C"}, {"A", "D"}))
         self.assertFalse(plan and {"A", "D"} <= set(plan["ids"]))
+
+        # A cut preserves all of the second shot. A repeated chain needs its own transition back to A.
+        rng = mock.Mock(uniform=lambda a, b: 0)
+        audio["duration"] = 18.1
+        short = compose.plan_picture(self.con, audio, db.config(), rng, 3)
+        self.assertEqual(short["transitions"], ["cut"])
+        self.con.execute("UPDATE backgrounds SET vibe=? WHERE bg_id='C'",
+                         (json.dumps({"embedding": [float(np.cos(.18)), float(np.sin(.18))]}),))
+        audio["duration"] = 50
+        twice = compose.plan_picture(self.con, audio, db.config(), rng, 3)
+        self.assertEqual(twice["ids"][:3], twice["ids"][3:])
+        self.assertEqual(twice["transitions"], ["dissolve", "dissolve", "cut", "dissolve", "dissolve"])
 
     def test_the_longest_recitation_of_a_verse_is_the_one_used(self):
         import repost

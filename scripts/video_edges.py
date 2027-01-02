@@ -1,6 +1,6 @@
 """How a video opens from black and closes to black, shared by both renderers.
 
-Like a film: the picture is already moving, brightens slowly with a soft start and end,
+The picture is already moving, brightens quickly with a soft start and end,
 and the recitation comes in while it is still brightening. At the end the last title
 goes first, then the moving picture sinks to black. The first version (0.4 s, linear,
 on a frozen frame) looked like a curtain. The recitation itself is never faded.
@@ -10,10 +10,10 @@ import re
 from math import ceil
 
 FPS = 30
-LEAD, RISE = 24, 54              # frames: picture before the recitation; the whole brightening
+LEAD, RISE = 6, 15               # 0.2 s to sound, 0.5 s to full brightness
 TAIL, FALL = 66, 57              # picture after the recitation; the darkening (starts 0.1 s after it)
-TITLE_IN, TITLE_OUT = 0.35, 0.5  # seconds: the first title arrives by the first sound, the last leaves after it
 START, END = LEAD / FPS, TAIL / FPS
+TITLE_IN, TITLE_OUT = START, 0.5  # first title is fully visible by the first sound
 
 
 def total_frames(duration: float) -> int:

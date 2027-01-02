@@ -90,6 +90,33 @@ def fit_filter(size: tuple[int, int] | None, frame: tuple[int, int] | None = Non
             f"[bgr][fgr]overlay=(W-w)/2:(H-h)/2")
 
 
+def picture_area(path: Path, frame: tuple[int, int]) -> tuple[int, int]:
+    """Find a centred picture inside a normalized background with baked-in black bars.
+
+    Require opposite, nearly symmetric black bands throughout the samples and a
+    sharp step into the picture. Leave fades, dark skies and blurred fills alone.
+    """
+    w, h = frame
+    frames = small_frames(path, fps=1, w=w // 4, h=h // 4)
+    if len(frames) < 2:
+        return frame
+
+    def inset(rows: np.ndarray) -> int:
+        # Each row represents four pixels. Allow for one resampled boundary row.
+        active = np.flatnonzero(rows.mean(axis=1).max(axis=0) > 5)
+        if not active.size:
+            return 0
+        left, right = int(active[0]), rows.shape[2] - 1 - int(active[-1])
+        if min(left, right) < 4 or abs(left - right) > 2 or max(left, right) > rows.shape[2] * .42:
+            return 0
+        for edge, n in ((rows, left), (rows[:, :, ::-1], right)):
+            if edge[:, :, :n-1].max() > 15 or edge[:, :, n:n+2].mean(axis=1).max() < 22:
+                return 0
+        return 4 * (max(left, right) + 1)
+
+    return w - 2 * inset(frames), h - 2 * inset(frames.transpose(0, 2, 1))
+
+
 def cancels_in_mono(src: Path) -> bool:
     """One stereo channel is the other upside down: mixed to one channel, as recognition and a
     phone's speaker do, the voice all but vanishes. Ordinary recitations keep 55% or more of

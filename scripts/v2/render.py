@@ -32,6 +32,7 @@ RENDER_TIMEOUT = 3600   # s; a hung encoder must not stall a worker (a 6-minute 
 FONTS = ROOT / "assets" / "fonts" / "ttf"
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(ROOT / "scripts"))
+import subtitle_layout  # noqa: E402
 import video_edges  # noqa: E402
 from job_storage import exclusive  # noqa: E402
 import present as P  # noqa: E402
@@ -125,7 +126,8 @@ def _encode(source: Path, subtitles: Path, out: Path, preview: bool) -> dict:
     duration = float(info["format"]["duration"])
     target = video_edges.total_frames(duration) / video_edges.FPS
     titles = out.with_suffix(".ass")
-    titles.write_text(video_edges.shift_titles(subtitles.read_text(encoding="utf-8")), encoding="utf-8")
+    fitted = subtitle_layout.apply(subtitles.read_text(encoding="utf-8"), (W, H), P.style(), out.parent)
+    titles.write_text(video_edges.shift_titles(fitted), encoding="utf-8")
     ass = f"ass='{_escape(titles)}':fontsdir='{_escape(FONTS)}'"
     lit = video_edges.picture(duration, (W, H), "", "[lit]", live=False) + f";[lit]{ass}[v]"
     if has_video:

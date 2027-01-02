@@ -68,6 +68,7 @@ Splitting only matters if you raise `intake.max_seconds` above 170.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
+| `look.game_sources` | {} | Optional map from single-game source handle to game name, e.g. `{"example": "minecraft"}`. Keep this in `flow.local.json`. Mixed sources rely on per-clip evidence. |
 | `look.word_shade` | 0.25 | Softens bright spots right behind the words. 0 is off, 0.5 is strong. |
 
 Fonts, sizes, place on screen and fades are in

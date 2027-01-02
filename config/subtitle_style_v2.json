@@ -1,6 +1,10 @@
 {
  "name": "v2_minimal_creator",
- "description": "Minimal centred bilingual block matched to the user's two reference screenshots (Omar, An-Nur 31; Yasser Al-Dosari, Al-Mu'minun) and followed accounts: Uthmani KFGQPC Arabic in ornate brackets over one line of Times-style serif English (Liberation Serif), block centred at 0.50 of frame height, sizes calibrated so the reference lines render at their measured fraction of frame width. English stays on one line; a second, balanced line only when a card cannot be split without losing its English. Creator visuals are a style reference, never subtitle truth.",
+ "description": "The base Arabic and English metrics govern card splitting and approved ASS files. The two Subtitle Studio layouts below set the final sizes, visible ink gap and centre on a 1080-wide canvas at render time.",
+ "output_layouts": {
+  "portrait": {"arabic": 65, "english": 36, "center": 0.53, "gap": 16, "margin": 208},
+  "landscape": {"arabic": 53, "english": 32, "center": 0.50, "gap": 14, "margin": 208}
+ },
  "resolution": {
   "width": 1080,
   "height": 1920
